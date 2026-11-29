@@ -8,8 +8,6 @@ on:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
   group: github-pages
@@ -18,6 +16,9 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: read
     outputs:
       changed: ${{ steps.compare.outputs.changed }}
     steps:
@@ -27,7 +28,35 @@ jobs:
           version: "0.13.10"
       - run: uv sync --locked --python 3.12 --no-dev
       - id: pages
-        uses: actions/configure-pages@v5
+        name: Проверить настройки GitHub Pages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          response="$RUNNER_TEMP/pages.json"
+          status=$(curl --silent --show-error --max-time 20 --output "$response" --write-out '%{http_code}' \
+            --header "Authorization: Bearer $GH_TOKEN" \
+            --header 'Accept: application/vnd.github+json' \
+            --header 'X-GitHub-Api-Version: 2022-11-28' \
+            "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/pages")
+          enabled=false
+          base_url="https://$GITHUB_REPOSITORY_OWNER.github.io/${GITHUB_REPOSITORY#*/}"
+          case "$status" in
+            200)
+              if [[ "$(jq -r '.build_type' "$response")" != legacy ]]; then
+                enabled=true
+                base_url=$(jq -er '.html_url | strings | select(length > 0)' "$response")
+              fi
+              ;;
+            404) ;;
+            *)
+              echo "::error::Не удалось проверить настройки GitHub Pages (HTTP $status)."
+              exit 1
+              ;;
+          esac
+          if [[ "$enabled" == false ]]; then
+            echo "::notice::Для публикации выберите GitHub Actions в Settings → Pages."
+          fi
+          printf 'enabled=%s\nbase_url=%s\n' "$enabled" "$base_url" >> "$GITHUB_OUTPUT"
       - run: |
           uv run --locked --no-dev afcms init-site --root "$RUNNER_TEMP/demo" --preset editorial --base-url "$PAGES_BASE_URL"
           uv run --locked --no-dev afcms validate --root "$RUNNER_TEMP/demo"
@@ -35,6 +64,7 @@ jobs:
         env:
           PAGES_BASE_URL: ${{ steps.pages.outputs.base_url }}
       - id: compare
+        if: steps.pages.outputs.enabled == 'true'
         env:
           AFCMS_SCHEDULED: ${{ github.event_name == 'schedule' }}
         run: |
@@ -44,10 +74,19 @@ jobs:
         uses: actions/upload-pages-artifact@v3
         with:
           path: ${{ runner.temp }}/demo/.build/site
+      - if: steps.pages.outputs.enabled == 'false' && github.event_name != 'schedule'
+        uses: actions/upload-artifact@v4
+        with:
+          name: demo-site
+          path: ${{ runner.temp }}/demo/.build/site
+          if-no-files-found: error
   deploy:
     needs: build
     if: needs.build.outputs.changed == 'true'
     runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.pages.outputs.page_url }}

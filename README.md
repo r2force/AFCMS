@@ -20,6 +20,8 @@ uv run --locked afcms preview --root "$demo"
 
 Команды `afcms context --task content`, `afcms inspect component gallery` и `afcms index` работают из корня сайта. Шаблоны GitHub Actions сгенерированного сайта используют версию из `afcms-version.txt` и хешированный `requirements.lock`. Для самостоятельного репозитория опубликуйте колесо AFCMS в реестре, доступном его CI, или настройте установку из собственного хранилища артефактов. Workflow демо в этом репозитории устанавливает Core из текущего checkout.
 
+Готовую сборку демо можно скачать как артефакт `demo-site` в GitHub Actions. Для автоматической публикации демо выберите GitHub Actions в Settings → Pages.
+
 ## Проверки и пакет
 
 ```sh
