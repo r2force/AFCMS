@@ -1,0 +1,20 @@
+---
+id: places
+title: Места для прогулок
+description: Коллекция опубликованных маршрутов и интерактивная подборка иллюстраций.
+status: published
+route: /places/
+---
+{% extends "layouts/base.html.j2" %}
+{% import "macros/links.html.j2" as links %}
+{% block content %}
+<h1>{{ page.title }}</h1>
+<ul>
+  {% for place in collections.places %}
+    <li>{{ links.link(place) }}</li>
+  {% endfor %}
+</ul>
+<h2>Иллюстрации</h2>
+{{ component("gallery", images=[{"src": "images/river.svg", "alt": "Река между двумя берегами"}, {"src": "images/park.svg", "alt": "Деревья в парке"}]) }}
+{{ component("gallery", images=[{"src": "images/park.svg", "alt": "Парк с аллеей"}, {"src": "images/river.svg", "alt": "Изгиб реки"}]) }}
+{% endblock %}

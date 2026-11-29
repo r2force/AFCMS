@@ -1,0 +1,10 @@
+<header class="site-header">
+  <a class="site-name" href="{{ url_for('home') }}">{{ site.name }}</a>
+  <nav aria-label="Навигация">
+    <ul>
+      {% for item in navigation %}
+        <li><a href="{{ url_for(item.id) }}">{{ item.label }}</a></li>
+      {% endfor %}
+    </ul>
+  </nav>
+</header>

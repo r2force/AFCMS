@@ -1,0 +1,6 @@
+- id: home
+  label: Главная
+- id: places
+  label: Места
+- id: about
+  label: О проекте

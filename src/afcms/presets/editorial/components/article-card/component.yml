@@ -1,0 +1,10 @@
+api_version: 1
+name: article-card
+description: Карточка публикации
+entrypoint: template.html.j2
+schema: schema.json
+assets:
+  css:
+  - styles.css
+  js: []
+dependencies: []

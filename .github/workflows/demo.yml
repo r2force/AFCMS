@@ -1,0 +1,56 @@
+name: Демонстрационный сайт
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  schedule:
+    - cron: "7,22,37,52 * * * *"
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: github-pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    outputs:
+      changed: ${{ steps.compare.outputs.changed }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.13.10"
+      - run: uv sync --locked --python 3.12 --no-dev
+      - id: pages
+        uses: actions/configure-pages@v5
+      - run: |
+          uv run --locked --no-dev afcms init-site --root "$RUNNER_TEMP/demo" --preset editorial --base-url "$PAGES_BASE_URL"
+          uv run --locked --no-dev afcms validate --root "$RUNNER_TEMP/demo"
+          uv run --locked --no-dev afcms build --root "$RUNNER_TEMP/demo" --as-of "$(date -u +%FT%TZ)"
+        env:
+          PAGES_BASE_URL: ${{ steps.pages.outputs.base_url }}
+      - id: compare
+        env:
+          AFCMS_SCHEDULED: ${{ github.event_name == 'schedule' }}
+        run: |
+          cd "$RUNNER_TEMP/demo"
+          AFCMS_MANIFEST_PATH=.build/site/_afcms/manifest.json "$GITHUB_WORKSPACE/.venv/bin/python" scripts/pages_changed.py
+      - if: steps.compare.outputs.changed == 'true'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: ${{ runner.temp }}/demo/.build/site
+  deploy:
+    needs: build
+    if: needs.build.outputs.changed == 'true'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    steps:
+      - id: pages
+        uses: actions/deploy-pages@v4

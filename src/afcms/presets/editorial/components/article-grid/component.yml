@@ -1,0 +1,11 @@
+api_version: 1
+name: article-grid
+description: Сетка публикаций
+entrypoint: template.html.j2
+schema: schema.json
+assets:
+  css:
+  - styles.css
+  js: []
+dependencies:
+- article-card

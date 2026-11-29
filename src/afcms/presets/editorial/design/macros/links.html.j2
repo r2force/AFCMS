@@ -1,0 +1,3 @@
+{% macro link(item) -%}
+  <a href="{{ url_for(item.id) }}">{{ item.title }}</a>
+{%- endmacro %}

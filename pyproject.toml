@@ -1,0 +1,41 @@
+[build-system]
+requires = ["setuptools==80.9.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "afcms"
+version = "0.1.0"
+description = "Статическая CMS для работы с AI-агентами"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "Jinja2==3.1.6",
+    "markdown-it-py==4.0.0",
+    "pydantic==2.12.5",
+    "PyYAML==6.0.3",
+    "jsonschema==4.26.0",
+    "Pillow==12.1.1",
+    "html5lib==1.1",
+    "tzdata==2026.6",
+]
+
+[project.scripts]
+afcms = "afcms.cli:main"
+
+[dependency-groups]
+dev = ["pytest==9.0.2", "ruff==0.14.10"]
+browser = ["playwright==1.57.0"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+namespaces = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["browser: проверка демонстрационного сайта через Playwright"]
+
+[tool.ruff]
+target-version = "py312"
+
+[tool.setuptools.package-data]
+afcms = ["*.js", "presets/**/*"]

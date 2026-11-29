@@ -1,0 +1,44 @@
+from datetime import datetime, timezone
+
+from .content import Page
+from .diagnostics import ProjectError
+
+
+def parse_as_of(value: str | None) -> datetime:
+    if value is None:
+        return datetime.now(timezone.utc)
+    try:
+        moment = datetime.fromisoformat(value)
+        if moment.utcoffset() is None:
+            raise ValueError
+        return moment.astimezone(timezone.utc)
+    except ValueError as error:
+        raise ProjectError(
+            "E601", "Укажите --as-of в формате ISO 8601 с часовым поясом"
+        ) from error
+
+
+def publishable(page: Page, as_of: datetime) -> bool:
+    return (
+        page.status == "published"
+        and page.visibility != "hidden"
+        and (page.publish_at is None or as_of >= page.publish_at)
+        and (page.unpublish_at is None or as_of < page.unpublish_at)
+    )
+
+
+def events(pages: dict[str, Page], as_of: datetime, limit: int) -> list[dict[str, str]]:
+    pending = sorted(
+        (moment, page.id, kind)
+        for page in pages.values()
+        if page.visibility != "hidden" and page.status == "published"
+        for kind, moment in (
+            ("publish", page.publish_at),
+            ("unpublish", page.unpublish_at),
+        )
+        if moment is not None and as_of < moment
+    )
+    return [
+        {"at": moment.astimezone(timezone.utc).isoformat(), "id": name, "event": kind}
+        for moment, name, kind in pending[:limit]
+    ]

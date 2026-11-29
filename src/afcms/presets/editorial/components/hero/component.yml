@@ -1,0 +1,10 @@
+api_version: 1
+name: hero
+description: Вводный блок
+entrypoint: template.html.j2
+schema: schema.json
+assets:
+  css:
+  - styles.css
+  js: []
+dependencies: []

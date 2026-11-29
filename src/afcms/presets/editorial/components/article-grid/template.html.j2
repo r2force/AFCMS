@@ -1,0 +1,5 @@
+<div class="c-article-grid">
+  {% for article in props.articles %}
+    {{ component("article-card", title=article.title, url=article.url) }}
+  {% endfor %}
+</div>

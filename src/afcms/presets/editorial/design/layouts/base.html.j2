@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="{{ site.language }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="stylesheet" href="{{ asset_url('css/site.css') }}">
+  {% block head %}{% endblock %}
+</head>
+<body>
+  <a class="skip-link" href="#main">К содержимому</a>
+  {% include "partials/navigation.html.j2" %}
+  <main id="main">{% block content %}{% endblock %}</main>
+  <footer class="site-footer"><p>{{ site.name }}</p></footer>
+</body>
+</html>

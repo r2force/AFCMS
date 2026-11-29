@@ -1,0 +1,10 @@
+{% extends "layouts/base.html.j2" %}
+{% block content %}
+<article>
+  <h1>{{ page.title }}</h1>
+  {% if page.image %}
+  <img src="{{ asset_url(page.image) }}" alt="{{ page.image_alt if page.image_alt is not none else page.title }}">
+  {% endif %}
+  {{ content }}
+</article>
+{% endblock %}

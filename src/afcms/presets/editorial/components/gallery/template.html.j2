@@ -1,0 +1,6 @@
+<figure class="c-gallery" aria-label="Галерея">
+  {% for image in props.images %}
+    <img src="{{ asset_url(image.src) }}" alt="{{ image.alt }}" width="720" height="380"{% if not loop.first %} hidden{% endif %}>
+  {% endfor %}
+  <button type="button" hidden>Следующая иллюстрация</button>
+</figure>

@@ -1,0 +1,14 @@
+---
+id: home
+title: Путеводитель по городу
+description: Пример редакционного сайта с заметками, маршрутами и местами.
+status: published
+route: /
+---
+{{ component("hero", text="Заметки, маршруты и истории о знакомых улицах.") }}
+
+## Последняя публикация
+
+{{ component("article-grid", articles=[{"title": "Прогулка вдоль реки", "url": url_for("example-article")}]) }}
+
+[Все места]({{ url_for("places") }}) · [О проекте]({{ url_for("about") }})

@@ -1,0 +1,4 @@
+.c-gallery { margin: 1.5rem 0; }
+.c-gallery img { border: 1px solid var(--rule); display: block; }
+.c-gallery [hidden] { display: none; }
+.c-gallery button { margin-block-start: .75rem; font: inherit; background: var(--paper); color: var(--ink); border: 1px solid var(--accent); padding: .3rem .6rem; cursor: pointer; }

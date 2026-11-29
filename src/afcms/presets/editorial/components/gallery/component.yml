@@ -1,0 +1,11 @@
+api_version: 1
+name: gallery
+description: Галерея иллюстраций
+entrypoint: template.html.j2
+schema: schema.json
+assets:
+  css:
+  - styles.css
+  js:
+  - script.js
+dependencies: []
