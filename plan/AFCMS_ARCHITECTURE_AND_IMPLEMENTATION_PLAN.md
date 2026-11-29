@@ -1493,6 +1493,7 @@ afcms = "afcms.cli:main"
 - Pages artifact;
 - demo site с несколькими типами страниц;
 - Playwright smoke tests;
+- публикация проверенного wheel AFCMS в GitHub Releases по тегу версии;
 - документация пользовательской настройки DNS/Custom domain.
 
 Готово, когда тестовый сайт публикуется на GitHub Pages без backend и scheduled build корректно меняет состав output при наступлении даты публикации/снятия.

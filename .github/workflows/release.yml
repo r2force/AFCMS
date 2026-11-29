@@ -1,0 +1,45 @@
+name: Релиз AFCMS
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+
+jobs:
+  wheel:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.13.10"
+      - name: Проверить версию и собрать wheel
+        run: |
+          uv sync --locked --python 3.12 --no-dev --no-install-project
+          version=$(.venv/bin/python -c 'import tomllib; print(tomllib.load(open("pyproject.toml", "rb"))["project"]["version"])')
+          if [[ "$GITHUB_REF_NAME" != "v$version" ]]; then
+            echo "::error::Тег $GITHUB_REF_NAME не соответствует версии $version."
+            exit 1
+          fi
+          export SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)
+          uv build --wheel --python .venv/bin/python --out-dir "$RUNNER_TEMP/wheels"
+      - name: Проверить установку и сборку сайта из wheel
+        run: |
+          uv pip install --python .venv/bin/python --no-deps "$RUNNER_TEMP"/wheels/*.whl
+          demo="$RUNNER_TEMP/release-demo"
+          .venv/bin/afcms init-site --root "$demo" --preset editorial --base-url https://example.org/demo
+          .venv/bin/afcms build --root "$demo" --as-of 2026-12-01T05:00:00Z
+      - name: Опубликовать wheel в GitHub Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" "$RUNNER_TEMP"/wheels/*.whl \
+            --verify-tag --generate-notes
