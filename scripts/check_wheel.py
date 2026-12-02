@@ -1,0 +1,100 @@
+"""Проверить поставку AFCMS в двух чистых окружениях."""
+
+import json
+import shlex
+import subprocess
+import sys
+import venv
+from hashlib import sha256
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from zipfile import ZipFile
+
+AS_OF = "2026-12-02T00:00:00Z"
+
+
+def execute(*args, cwd=None):
+    return subprocess.run(args, cwd=cwd, check=True)
+
+
+def json_command(python, cwd, *args):
+    return json.loads(
+        subprocess.check_output(
+            [python, "-m", "afcms", *args, "--format", "json"], cwd=cwd
+        )
+    )
+
+
+def check(wheel_path, root):
+    initializer = root / "initializer"
+    venv.create(initializer, with_pip=True)
+    python = initializer / "bin/python"
+    with ZipFile(wheel_path) as wheel:
+        assert not any(path.endswith(".pyc") for path in wheel.namelist())
+        wheel.extract("afcms/presets/common/requirements.lock", root)
+    lock = root / "afcms/presets/common/requirements.lock"
+    execute(python, "-m", "pip", "install", "--require-hashes", "-r", lock)
+    execute(python, "-m", "pip", "install", "--no-deps", wheel_path)
+
+    site = root / "site"
+    digest = sha256(wheel_path.read_bytes()).hexdigest()
+    args = (
+        "init-site",
+        "--root",
+        str(site),
+        "--wheel-path",
+        str(wheel_path),
+        "--wheel-sha256",
+        digest,
+    )
+    planned = json_command(python, root, *args, "--dry-run")
+    assert not site.exists()
+    created = json_command(python, root, *args)
+    assert planned["files"] == created["files"]
+    assert (
+        sorted(
+            str(path.relative_to(site)) for path in site.rglob("*") if path.is_file()
+        )
+        == created["files"]
+    )
+    assert "scripts/install_afcms.py" in created["files"]
+    assert "AFCMS-CLI.md" in created["files"]
+    for name in ("site", "navigation", "collection", "build_result"):
+        schema = json_command(python, site, "schema", name)["schema"]
+        assert schema == json.loads((site / f"schemas/{name}.json").read_text())
+
+    installation = root / "installation"
+    venv.create(installation, with_pip=True)
+    python = installation / "bin/python"
+    execute(python, "scripts/install_afcms.py", cwd=site)
+    execute(python, "scripts/install_afcms.py", cwd=site)
+    assert json_command(python, site, "doctor")["version_source"] == "archive"
+
+    tasks = json_command(python, site, "context", "--list-tasks")["tasks"]
+    for task in tasks:
+        pack = json_command(python, site, "context", "--task", task["name"])
+        for command, effects in pack["command_effects"].items():
+            arguments = shlex.split(command)[1:]
+            if effects["network"]:
+                execute(python, "-m", "afcms", arguments[0], "--help", cwd=site)
+                continue
+            if arguments[0] in {"build", "check", "scheduling", "inspect"}:
+                arguments.extend(("--as-of", AS_OF))
+            assert json_command(python, site, *arguments)["ok"]
+
+    first = json_command(python, site, "build", "--as-of", AS_OF)
+    assert first == json_command(python, site, "build", "--as-of", AS_OF)
+    checked = json_command(python, site, "report", "--as-of", AS_OF)
+    assert not checked["output_written"] and checked["manifest_path"] is None
+    assert (
+        first["manifest_sha256"]
+        == sha256(Path(first["manifest_path"]).read_bytes()).hexdigest()
+    )
+    print(f"Проверена установка {wheel_path.name}, SHA-256 {digest}")
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 2:
+        raise SystemExit("Использование python3 scripts/check_wheel.py ПУТЬ_К_WHEEL")
+    with TemporaryDirectory(prefix="afcms-wheel-") as directory:
+        check(Path(sys.argv[1]).resolve(), Path(directory))

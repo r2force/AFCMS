@@ -191,8 +191,7 @@ def test_unmanaged_output_and_symlink_are_preserved(site):
 
 
 def test_online_mode_is_explicit(site, monkeypatch):
-    from io import BytesIO
-    from urllib.error import HTTPError
+    from afcms.online import NetworkResult
 
     put(
         site,
@@ -202,24 +201,27 @@ def test_online_mode_is_explicit(site, monkeypatch):
     )
     seen = []
 
-    def fetch(request, *, timeout):
-        seen.append((request.full_url, request.method))
-        if (
-            request.full_url == "https://other.example/info"
-            and request.method == "HEAD"
-        ):
-            raise HTTPError(request.full_url, 405, "Method Not Allowed", {}, None)
-        return BytesIO()
+    def fetch(url, source, context):
+        assert context.check_hostname
+        seen.append(url)
+        return NetworkResult(
+            url=url,
+            final_url=url,
+            method="HEAD",
+            http_status=200,
+            error_type=None,
+            duration_ms=1,
+            attempts=1,
+            source=str(source),
+            redirects=[],
+        )
 
-    monkeypatch.setattr("afcms.validation.urlopen", fetch)
-    build(site, parse_as_of(AS_OF), write=False)
+    monkeypatch.setattr("afcms.validation.check_url", fetch)
+    assert build(site, parse_as_of(AS_OF), write=False).network_checks == []
     assert seen == []
-    build(site, parse_as_of(AS_OF), write=False, online=True)
-    assert seen == [
-        ("https://example.org/project/", "HEAD"),
-        ("https://other.example/info", "HEAD"),
-        ("https://other.example/info", "GET"),
-    ]
+    checked = build(site, parse_as_of(AS_OF), write=False, online=True)
+    assert seen == ["https://example.org/project/", "https://other.example/info"]
+    assert [result.url for result in checked.network_checks] == seen
 
 
 def test_navigation_follows_publication(site):

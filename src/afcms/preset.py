@@ -1,14 +1,17 @@
 import os
+import re
+from hashlib import sha256
 from importlib.metadata import version
 from importlib.resources import files
 from importlib.resources.abc import Traversable
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import yaml
 
 from .config import Site, validate_model
 from .diagnostics import ProjectError
-from .files import dump_json, project_path
+from .files import dump_json, http_url, project_path
 from .indexing import contracts
 
 PRESETS = ("minimal", "editorial")
@@ -33,6 +36,8 @@ DIRECTORIES = {
 
 def resource_files(root: Traversable, prefix: str = ""):
     for item in sorted(root.iterdir(), key=lambda path: path.name):
+        if item.name == "__pycache__" or item.name.endswith(".pyc"):
+            continue
         target = f"{prefix}{item.name}"
         if item.is_dir():
             yield from resource_files(item, target + "/")
@@ -40,7 +45,16 @@ def resource_files(root: Traversable, prefix: str = ""):
             yield target, item.read_bytes()
 
 
-def generate_site(root: Path, preset: str, options: dict, *, dry_run: bool) -> dict:
+def generate_site(
+    root: Path,
+    preset: str,
+    options: dict,
+    *,
+    dry_run: bool,
+    wheel_url: str | None = None,
+    wheel_path: Path | None = None,
+    wheel_sha256: str | None = None,
+) -> dict:
     if preset not in PRESETS:
         raise ProjectError("E801", f"Неизвестный preset: {preset}")
     site = validate_model(Site, options, root / "site.yml")
@@ -55,7 +69,44 @@ def generate_site(root: Path, preset: str, options: dict, *, dry_run: bool) -> d
     content["site.yml"] = yaml.safe_dump(
         data, allow_unicode=True, sort_keys=False
     ).encode("utf-8")
-    content["afcms-version.txt"] = (version("afcms") + "\n").encode("utf-8")
+    package_version = version("afcms")
+    installation = {"source": "index"}
+    if wheel_url is not None or wheel_path is not None:
+        if wheel_sha256 is None or not re.fullmatch(r"[a-fA-F0-9]{64}", wheel_sha256):
+            raise ProjectError(
+                "E806", "SHA-256 должен содержать 64 шестнадцатеричных знака"
+            )
+        if wheel_path is None:
+            try:
+                filename = urlsplit(http_url(wheel_url)).path.rsplit("/", 1)[-1]
+            except ValueError as error:
+                raise ProjectError("E806", str(error)) from error
+        else:
+            filename = wheel_path.name
+        if not re.fullmatch(
+            r"afcms-[A-Za-z0-9_.+-]+\.whl", filename
+        ) or not filename.startswith(f"afcms-{package_version}-"):
+            raise ProjectError(
+                "E806", f"Ожидается имя файла wheel AFCMS {package_version}"
+            )
+        installation = {"filename": filename, "sha256": wheel_sha256.lower()}
+        if wheel_path is None:
+            installation.update(source="url", url=wheel_url)
+        else:
+            try:
+                wheel = wheel_path.read_bytes()
+            except OSError as error:
+                raise ProjectError(
+                    "E806", "Не удалось прочитать локальный wheel", wheel_path
+                ) from error
+            if sha256(wheel).hexdigest() != installation["sha256"]:
+                raise ProjectError(
+                    "E806", "SHA-256 локального wheel не совпадает", wheel_path
+                )
+            installation["source"] = "local"
+            content[f"vendor/{filename}"] = wheel
+    content["afcms-install.json"] = dump_json(installation).encode("utf-8")
+    content["afcms-version.txt"] = (package_version + "\n").encode("utf-8")
     for contract, schema in contracts().items():
         name = (
             "schemas/content/front-matter.json"

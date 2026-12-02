@@ -18,7 +18,7 @@ uv run --locked afcms preview --root "$demo"
 
 В этом примере предпросмотр доступен по адресу `http://127.0.0.1:8000/demo/`. Для пустого каркаса используйте `--preset minimal`.
 
-Команды `afcms context --task content`, `afcms inspect component gallery` и `afcms index` работают из корня сайта. Шаблоны GitHub Actions сгенерированного сайта используют версию из `afcms-version.txt` и хешированный `requirements.lock`. Для самостоятельного репозитория опубликуйте колесо AFCMS в реестре, доступном его CI, или настройте установку из собственного хранилища артефактов. Workflow демо в этом репозитории устанавливает Core из текущего checkout.
+Команды `afcms context --task content`, `afcms inspect component gallery` и `afcms index` работают из корня сайта. Установку в новых сайтах выполняет `python scripts/install_afcms.py`. Для индекса пакетов используется закреплённая версия, для Release wheel укажите `init-site --wheel-url URL --wheel-sha256 ХЕШ`. Параметр `--wheel-path ПУТЬ --wheel-sha256 ХЕШ` помещает wheel в генерируемый `vendor/` для чистого checkout. Workflow демо в этом репозитории устанавливает Core из текущего checkout. Контракты JSON, настройки и порядок обновления сайтов описаны в [справке CLI](src/afcms/presets/common/AFCMS-CLI.md).
 
 Демо публикуется через GitHub Actions. В форке для автоматической публикации выберите GitHub Actions в Settings → Pages. Пока этот источник не выбран, сборка по push или ручному запуску доступна как артефакт `demo-site`. [Открыть демосайт](https://r2force.github.io/AFCMS/)
 
@@ -32,6 +32,7 @@ uv run --locked ruff check src tests
 uv run --locked ruff format --check src tests
 uv run --locked pytest -q
 uv build
+.venv/bin/python scripts/check_wheel.py dist/afcms-0.2.0-py3-none-any.whl
 ```
 
 Для браузерной проверки демо выполните `uv run --locked --group browser playwright install chromium` и `AFCMS_BROWSER_TESTS=1 uv run --locked --group browser pytest -q -m browser`.
@@ -42,4 +43,4 @@ uv build
 
 ## Выпуск AFCMS
 
-Отправьте в `origin` тег `v<версия>` на коммите с соответствующей версией в `pyproject.toml`. Workflow проверит соответствие, соберёт wheel, установит его и соберёт демо из установленного пакета. После проверки он создаст релиз с файлом `.whl`. [GitHub Releases](https://github.com/r2force/AFCMS/releases)
+Отправьте в `origin` тег `v<версия>` на коммите с соответствующей версией в `pyproject.toml`. Workflow проверит соответствие, соберёт wheel, установит его и соберёт демо из установленного пакета. После проверки он создаст релиз с файлами `.whl` и `.whl.sha256`. [GitHub Releases](https://github.com/r2force/AFCMS/releases)

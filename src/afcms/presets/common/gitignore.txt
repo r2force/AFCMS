@@ -3,3 +3,5 @@
 .cms/index.json
 __pycache__/
 .pytest_cache/
+
+.cms/wheels/

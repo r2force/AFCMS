@@ -29,7 +29,8 @@ jobs:
       - run: uv run --locked ruff check src tests
       - run: uv run --locked ruff format --check src tests
       - run: uv run --locked pytest -q
-      - run: uv build
+      - run: uv build --wheel --out-dir "$RUNNER_TEMP/wheels"
+      - run: .venv/bin/python scripts/check_wheel.py "$RUNNER_TEMP"/wheels/*.whl
   browser:
     runs-on: ubuntu-24.04
     steps:

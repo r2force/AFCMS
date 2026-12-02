@@ -46,14 +46,14 @@ def test_presets(tmp_path, capsys, monkeypatch, preset):
     assert main(arguments) == 1
     assert json.loads(capsys.readouterr().out)["diagnostics"][0]["code"] == "E802"
     assert snapshot(root) == previous
-    assert "должен быть установлен `codebase-memory`" in (root / "AGENTS.md").read_text(
+    assert "можно использовать `codebase-memory`" in (root / "AGENTS.md").read_text(
         encoding="utf-8"
     )
 
     def forbid_network(*args, **kwargs):
         pytest.fail("Обычная сборка обращается к сети")
 
-    monkeypatch.setattr("afcms.validation.urlopen", forbid_network)
+    monkeypatch.setattr("afcms.validation.check_url", forbid_network)
     assert main(["check", "--root", str(root), "--as-of", AS_OF]) == 0
     assert not (root / ".build/site").exists()
     assert main(["build", "--root", str(root), "--as-of", AS_OF]) == 0

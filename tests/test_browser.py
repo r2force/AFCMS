@@ -157,3 +157,36 @@ def test_editorial_visual(editorial_endpoint, editorial_page, tmp_path, name, ro
             ).getbbox()
             is None
         ), actual_path
+
+
+def test_nested_navigation_keyboard(tmp_path, chromium):
+    from playwright.sync_api import expect
+
+    generate_site(
+        tmp_path,
+        "editorial",
+        {"name": "Город", "base_url": "https://example.org"},
+        dry_run=False,
+    )
+    (tmp_path / "data/navigation.yml").write_text(
+        "- id: about\n  label: О городе\n  children:\n"
+        "  - href: https://example.net\n    label: Внешний сайт\n"
+        "  - id: contacts\n    label: Контакты\n"
+        "- type: group\n  label: Каталог\n  children:\n"
+        "  - id: places\n    label: Места\n",
+        encoding="utf-8",
+    )
+    result = build(tmp_path, parse_as_of(AS_OF))
+    page = chromium.new_page()
+    try:
+        page.goto((result.output_dir / "index.html").as_uri())
+        menu = page.get_by_role("navigation", name="Навигация")
+        about = menu.get_by_role("link", name="О городе")
+        about.focus()
+        for label in ("Внешний сайт", "Контакты", "Места"):
+            page.keyboard.press("Tab")
+            expect(menu.get_by_role("link", name=label)).to_be_focused()
+        page.keyboard.press("Shift+Tab")
+        expect(menu.get_by_role("link", name="Контакты")).to_be_focused()
+    finally:
+        page.close()

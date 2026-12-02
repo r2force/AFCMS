@@ -1,34 +1,136 @@
+from dataclasses import dataclass
+
 from .diagnostics import ProjectError
 from .files import dump_json, files_under, project_path, read_text
 from .indexing import Project
 
+
+@dataclass(frozen=True)
+class Task:
+    skill: str
+    description: str
+    commands: tuple[str, ...]
+    target: str | None = None
+
+
 TASKS = {
-    "overview": "cms-overview",
-    "content": "content-authoring",
-    "content-modeling": "content-modeling",
-    "page-design": "page-design",
-    "component": "component-development",
-    "design-system": "design-system",
-    "seo": "seo",
-    "images": "image-optimization",
-    "quality": "quality-assurance",
-    "publishing": "publishing",
+    "overview": Task(
+        "cms-overview", "Изучить структуру сайта", ("list pages", "schema site")
+    ),
+    "content": Task(
+        "content-authoring",
+        "Подготовить материал",
+        ("list pages", "schema front_matter"),
+        "page",
+    ),
+    "content-modeling": Task(
+        "content-modeling",
+        "Спроектировать данные, коллекции и навигацию",
+        (
+            "schema front_matter",
+            "schema collection",
+            "schema navigation",
+            "list collections",
+            "inspect navigation",
+        ),
+        "page",
+    ),
+    "page-design": Task(
+        "page-design",
+        "Спроектировать страницу",
+        ("list layouts", "list components"),
+        "page",
+    ),
+    "component": Task(
+        "component-development",
+        "Разработать компонент",
+        ("list components", "schema component"),
+        "component",
+    ),
+    "design-system": Task(
+        "design-system", "Изучить оформление", ("list layouts", "list assets")
+    ),
+    "seo": Task("seo", "Проверить SEO", ("check", "schema site")),
+    "images": Task(
+        "image-optimization", "Проверить изображения", ("list assets", "check")
+    ),
+    "quality": Task(
+        "quality-assurance",
+        "Проверить сайт",
+        ("validate", "check", "build", "check --online"),
+    ),
+    "publishing": Task(
+        "publishing", "Проверить расписание и собрать сайт", ("scheduling", "build")
+    ),
 }
 MAX_CONTEXT_BYTES = 12000
 
 
-def context_pack(project: Project, task: str, target: str | None) -> dict:
-    name, _, component = task.partition(":")
-    if name not in TASKS or (component and name != "component"):
-        raise ProjectError(
-            "E804", f"Неизвестная задача: {task}", hint=f"Задачи: {', '.join(TASKS)}"
+def list_tasks() -> list[dict]:
+    return [
+        {
+            "name": name,
+            "description": task.description,
+            "target": task.target,
+            "inline_target": name == "component",
+        }
+        for name, task in TASKS.items()
+    ]
+
+
+def parse_task(task: str, target: str | None) -> tuple[str, str | None]:
+    name, separator, component = task.partition(":")
+    if name not in TASKS or (separator and (name != "component" or not component)):
+        raise ValueError(
+            f"Неизвестная задача: {task}. Список: afcms context --list-tasks"
         )
-    skill = f".agents/skills/{TASKS[name]}/SKILL.md"
+    if target is not None and (not target or TASKS[name].target is None):
+        raise ValueError(f"Задача {name} не принимает указанное значение --target")
+    if separator and target is not None and component != target:
+        raise ValueError("Имя после component: расходится со значением --target")
+    return name, component or target
+
+
+def page_examples(project: Project, pages: list[dict]) -> list[dict]:
+    by_section = {}
+    content = project.root / project.config.paths.content
+    for page in pages:
+        path = project.pages[page["id"]].source_path.relative_to(content)
+        section = path.parts[0] if len(path.parts) > 1 else ""
+        by_section.setdefault(section, {}).setdefault(page["format"], page)
+    sections = sorted(
+        by_section, key=lambda key: (key not in {"pages", "articles"}, key)
+    )
+    examples = [next(iter(by_section[section].values())) for section in sections]
+    chosen = {page["id"] for page in examples}
+    examples.extend(
+        page
+        for section in sections
+        for page in by_section[section].values()
+        if page["id"] not in chosen
+    )
+    chosen.update(page["id"] for page in examples)
+    examples.extend(page for page in pages if page["id"] not in chosen)
+    return [{"id": page["id"], "source": page["source"]} for page in examples]
+
+
+def context_pack(project: Project, task: str, target: str | None) -> dict:
+    name, target = parse_task(task, target)
+    definition = TASKS[name]
+    skill = f".agents/skills/{definition.skill}/SKILL.md"
     result = {
         "version": 1,
         "task": task,
         "skill": skill,
-        "commands": ["afcms check", "afcms build"],
+        "commands": [f"afcms {command}" for command in definition.commands],
+        "command_effects": {
+            f"afcms {command}": {
+                "writes": command == "build",
+                "network": command == "check --online",
+            }
+            for command in definition.commands
+        },
+        "omitted": {},
     }
     skill_path = project_path(project.root, skill)
     if skill_path.is_file():
@@ -37,32 +139,66 @@ def context_pack(project: Project, task: str, target: str | None) -> dict:
     paths = listing["paths"]
     relevant = {
         "content": ("content", "data"),
+        "content-modeling": ("content", "data"),
         "component": ("components", "assets", "design"),
         "page-design": ("content", "design", "components", "assets"),
     }.get(name, tuple(paths))
     result["paths"] = {key: paths[key] for key in relevant}
+    sections = {}
     if name in {"content", "page-design", "content-modeling"}:
         result["schema_command"] = "afcms schema front_matter --format json"
-        result["examples"] = [
-            {"id": page["id"], "source": page["source"]}
-            for page in listing["pages"][:5]
-        ]
-        if target:
+        sections["examples"] = (
+            page_examples(project, listing["pages"]),
+            5,
+            "afcms list pages",
+        )
+    if name == "content-modeling":
+        sections["collections"] = (
+            project.collection_items(),
+            5,
+            "afcms list collections",
+        )
+        if project.navigation_source is not None:
+            result["navigation_source"] = project.relative(project.navigation_source)
+    if name in {"component", "page-design"}:
+        sections["layouts"] = (listing["layouts"], 8, "afcms list layouts")
+        sections["components"] = (listing["components"], 8, "afcms list components")
+    if target is not None:
+        if definition.target == "page":
             result["target"] = next(
                 (page for page in listing["pages"] if page["id"] == target), None
             )
             if result["target"] is None:
                 raise ProjectError("E803", f"Страница {target} не найдена")
-    if name in {"component", "page-design"}:
-        result["layouts"] = listing["layouts"][:8]
-        result["components"] = listing["components"][:8]
-    if name == "component" and (component or target):
-        result["target"] = project.inspect("component", component or target)
-    size = len(dump_json(result).encode("utf-8"))
-    if size > MAX_CONTEXT_BYTES:
-        result["budget_warning"] = (
-            f"Контекст занимает {size} байт при бюджете {MAX_CONTEXT_BYTES}"
-        )
+        else:
+            result["target"] = project.inspect("component", target)
+
+    omitted = result["omitted"]
+    for field, (items, limit, command) in sections.items():
+        result[field] = items[:limit]
+        if len(items) > limit:
+            omitted[field] = {"count": len(items) - limit, "retrieve": command}
+    while len(dump_json({"ok": True, **result}).encode("utf-8")) > MAX_CONTEXT_BYTES:
+        for field, (items, _, command) in reversed(list(sections.items())):
+            if result[field]:
+                result[field].pop()
+                omitted[field] = {
+                    "count": len(items) - len(result[field]),
+                    "retrieve": command,
+                }
+                break
+        else:
+            if "rules" in result:
+                del result["rules"]
+                omitted["rules"] = {"retrieve": skill}
+            elif "target" in result:
+                del result["target"]
+                omitted["target"] = {
+                    "retrieve": f"afcms inspect {definition.target} {target}"
+                }
+            else:
+                result["paths"] = {}
+                omitted["paths"] = {"retrieve": "site.yml"}
     return result
 
 

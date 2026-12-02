@@ -1,4 +1,5 @@
 include uv.lock
 include plan/AFCMS_ARCHITECTURE_AND_IMPLEMENTATION_PLAN.md
 include scripts/check_repo.py
+include scripts/check_wheel.py
 recursive-include tests/golden *.txt *.png

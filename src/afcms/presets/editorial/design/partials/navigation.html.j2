@@ -2,8 +2,10 @@
   <a class="site-name" href="{{ url_for('home') }}">{{ site.name }}</a>
   <nav aria-label="Навигация">
     <ul>
-      {% for item in navigation %}
-        <li><a href="{{ url_for(item.id) }}">{{ item.label }}</a></li>
+      {% for item in navigation recursive %}
+        <li>{% if item.id %}<a href="{{ url_for(item.id) }}">{{ item.label }}</a>{% elif item.href %}<a href="{{ item.href }}">{{ item.label }}</a>{% else %}<span>{{ item.label }}</span>{% endif %}{% if item.children %}
+          <ul>{{ loop(item.children) }}</ul>
+        {% endif %}</li>
       {% endfor %}
     </ul>
   </nav>

@@ -1,9 +1,8 @@
 import re
+import ssl
 from collections import Counter, defaultdict
 from pathlib import Path
-from urllib.error import HTTPError
 from urllib.parse import unquote, urljoin, urlsplit
-from urllib.request import Request, urlopen
 
 import html5lib
 
@@ -13,6 +12,7 @@ from .content import Page
 from .diagnostics import Diagnostic, ProjectError
 from .files import TEXT_SUFFIXES, project_path, read_text
 from .images import audit_images, load_profiles
+from .online import check_url, failure_message
 from .urls import URLResolver, page_output
 
 IGNORED = {
@@ -29,20 +29,22 @@ IGNORED = {
 
 def validate_encoding(root: Path, config: SiteConfig):
     output = project_path(root, config.paths.output)
+    excluded = {root / name for name in config.quality.source_excludes}
     for directory, directories, names in root.walk():
         directories[:] = sorted(
             name
             for name in directories
-            if name not in IGNORED
+            if directory / name not in excluded
             and directory / name != output
-            and not name.startswith(".")
-        ) + (
-            sorted(name for name in directories if name in {".agents", ".github"})
-            if directory == root
-            else []
+            and (
+                (name not in IGNORED and not name.startswith("."))
+                or (directory == root and name in {".agents", ".github"})
+            )
         )
         for name in sorted(names):
             path = directory / name
+            if path in excluded:
+                continue
             if path.suffix.lower() in TEXT_SUFFIXES or name in {
                 ".gitignore",
                 "LICENSE",
@@ -51,7 +53,7 @@ def validate_encoding(root: Path, config: SiteConfig):
                 path = project_path(root, path.relative_to(root).as_posix())
                 if not path.is_file():
                     raise ProjectError("E105", "Ожидается обычный текстовый файл", path)
-                read_text(path)
+                read_text(path, reason="Файл входит в общий обход исходников проекта")
 
 
 class Quality:
@@ -303,15 +305,19 @@ class Quality:
 
     def check_online(self):
         self.external.setdefault(self.urls.absolute("/"), self.root / "site.yml")
+        context = ssl.create_default_context()
+        results = []
         for url, source in sorted(self.external.items()):
-            try:
-                try:
-                    with urlopen(Request(url, method="HEAD"), timeout=5):
-                        pass
-                except HTTPError as error:
-                    if error.code not in {405, 501}:
-                        raise
-                    with urlopen(Request(url, method="GET"), timeout=5):
-                        pass
-            except (OSError, ValueError):
-                self.add("W710", source, f"URL недоступен: {url}")
+            result = check_url(url, source, context)
+            results.append(result)
+            if result.error_type:
+                self.diagnostics.append(
+                    Diagnostic(
+                        code="W710",
+                        severity="warning",
+                        file=str(source),
+                        message=failure_message(result),
+                        details=result.model_dump(mode="json"),
+                    )
+                )
+        return results

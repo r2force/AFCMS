@@ -19,12 +19,26 @@ def parse_as_of(value: str | None) -> datetime:
 
 
 def publishable(page: Page, as_of: datetime) -> bool:
-    return (
-        page.status == "published"
-        and page.visibility != "hidden"
-        and (page.publish_at is None or as_of >= page.publish_at)
-        and (page.unpublish_at is None or as_of < page.unpublish_at)
-    )
+    return publication_exclusion(page, as_of) is None
+
+
+def publication_exclusion(page: Page, as_of: datetime) -> str | None:
+    if page.status != "published":
+        return "draft"
+    if page.visibility == "hidden":
+        return "hidden"
+    if page.publish_at is not None and as_of < page.publish_at:
+        return "scheduled"
+    if page.unpublish_at is not None and as_of >= page.unpublish_at:
+        return "expired"
+    return None
+
+
+def public_exclusion(page: Page, as_of: datetime) -> str | None:
+    reason = publication_exclusion(page, as_of)
+    if reason is None and page.visibility == "unlisted":
+        return "unlisted"
+    return reason
 
 
 def events(pages: dict[str, Page], as_of: datetime, limit: int) -> list[dict[str, str]]:

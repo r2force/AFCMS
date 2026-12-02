@@ -2,7 +2,7 @@
 
 Начни с `site.yml`. Материалы лежат в `content/`, данные в `data/`, шаблоны в `design/`, компоненты в `components/`. URL сайта задаётся в `site.base_url`.
 
-В окружении агента должен быть установлен `codebase-memory`. Используй его по необходимости. Выбирай индекс этого сайта и сверяй найденные связи с исходниками. Для ID, маршрутов, схем и примеров используй `afcms context --task content`, `afcms inspect` и `afcms index`. Для дизайна запроси `afcms context --task page-design`, для компонента `afcms context --task component:имя`.
+При работе с кодом можно использовать `codebase-memory`. Для базовых задач достаточно CLI и файлов сайта. Список задач доступен через `afcms context --list-tasks`. Для ID, маршрутов, схем и примеров используй `afcms context --task content`, `afcms inspect` и `afcms index`. Для дизайна запроси `afcms context --task page-design`, для компонента `afcms context --task component:имя`.
 
 Для обычного текста используй `.md`, для данных и компонентов в Markdown используй `.md.j2`, для особых страниц используй `.html.j2`. Закрепляй ID материалов, на которые ссылаются шаблоны. URL формируй через `url_for()` и `asset_url()`. Редактируй исходники и собирай сайт заново.
 

@@ -1,14 +1,25 @@
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
-from .collections import load_collections, load_data, load_navigation
+from .build import BuildResponse
+from .collections import (
+    Collection,
+    CollectionSpec,
+    Navigation,
+    load_collections,
+    load_data,
+    load_navigation,
+    resolve_navigation,
+)
 from .components import Components, ComponentSpec
 from .config import SiteConfig, load_config
 from .content import FrontMatter, Page, discover_pages
-from .diagnostics import ProjectError
+from .diagnostics import Diagnostic, ProjectError, apply_levels
 from .files import dump_json, files_under, project_path
 from .images import load_profiles
+from .scheduling import publishable
 from .urls import URLResolver
 from .validation import validate_encoding
 
@@ -19,16 +30,33 @@ class Project:
     config: SiteConfig
     pages: dict[str, Page]
     components: Components
+    collections: dict[str, Collection]
+    diagnostics: list[Diagnostic]
+    navigation: Navigation
+    navigation_source: Path | None
 
     @classmethod
     def load(cls, root: Path):
         config = load_config(root)
         validate_encoding(root, config)
         pages = discover_pages(root, config)
-        load_collections(root, config, pages, {})
-        load_navigation(root, config, load_data(root, config), pages, {})
+        collections, diagnostics = load_collections(root, config, pages)
+        data, sources = load_data(root, config)
+        source = sources.get("navigation")
+        navigation = load_navigation(
+            data, source or root / config.paths.data / "navigation.yml", pages
+        )
         load_profiles(root, config)
-        return cls(root, config, pages, Components(root, config))
+        return cls(
+            root,
+            config,
+            pages,
+            Components(root, config),
+            collections,
+            diagnostics,
+            navigation,
+            source,
+        )
 
     def relative(self, path: Path) -> str:
         return path.relative_to(self.root).as_posix()
@@ -111,13 +139,49 @@ class Project:
                 for path in files_under(self.root / self.config.paths.assets)
             ],
             "collections": [
-                self.relative(path)
-                for path in files_under(
-                    self.root / self.config.paths.data / "collections"
-                )
-                if path.suffix in {".yml", ".yaml"}
+                self.relative(collection.source)
+                for collection in self.collections.values()
             ],
             "commands": ["afcms validate", "afcms check", "afcms build"],
+        }
+
+    def collection_items(self) -> list[dict]:
+        return [
+            {"name": name, "source": self.relative(collection.source)}
+            for name, collection in sorted(self.collections.items())
+        ]
+
+    def quality_diagnostics(self) -> list[dict]:
+        return [
+            item.model_dump()
+            for item in apply_levels(self.diagnostics, self.config.quality.levels)
+        ]
+
+    def inspect_collection(self, name: str, as_of: datetime) -> dict:
+        collection = self.collections.get(name)
+        if collection is None:
+            raise ProjectError("E803", f"Коллекция {name} не найдена")
+        return {
+            "name": name,
+            "source": self.relative(collection.source),
+            "as_of": as_of.isoformat(),
+            **collection.inspect(as_of),
+        }
+
+    def inspect_navigation(self, as_of: datetime) -> dict:
+        eligible = {
+            key: page for key, page in self.pages.items() if publishable(page, as_of)
+        }
+        resolved = resolve_navigation(
+            self.navigation.root, eligible, URLResolver(self.config)
+        )
+        return {
+            "source": self.relative(self.navigation_source)
+            if self.navigation_source
+            else None,
+            "as_of": as_of.isoformat(),
+            "items": self.navigation.model_dump(mode="json", exclude_unset=True),
+            "resolved": [item.model_dump(mode="json") for item in resolved],
         }
 
     def inspect(self, kind: str, name: str) -> dict:
@@ -188,9 +252,15 @@ def write_index(project: Project, summary: dict) -> Path:
     return target
 
 
+CONTRACT_MODELS = {
+    "site": SiteConfig,
+    "front_matter": FrontMatter,
+    "component": ComponentSpec,
+    "collection": CollectionSpec,
+    "navigation": Navigation,
+    "build_result": BuildResponse,
+}
+
+
 def contracts() -> dict:
-    return {
-        "site": SiteConfig.model_json_schema(),
-        "front_matter": FrontMatter.model_json_schema(),
-        "component": ComponentSpec.model_json_schema(by_alias=True),
-    }
+    return {name: model.model_json_schema() for name, model in CONTRACT_MODELS.items()}

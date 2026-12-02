@@ -28,9 +28,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: |
-          python -m pip install --require-hashes -r requirements.lock
-          python -m pip install --no-deps "afcms==$(cat afcms-version.txt)"
+      - run: python scripts/install_afcms.py
       - id: build
         run: |
           afcms build --as-of "$(date -u +%FT%TZ)" --format json > "$RUNNER_TEMP/afcms-build.json"

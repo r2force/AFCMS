@@ -33,13 +33,12 @@ jobs:
           uv build --wheel --python .venv/bin/python --out-dir "$RUNNER_TEMP/wheels"
       - name: Проверить установку и сборку сайта из wheel
         run: |
-          uv pip install --python .venv/bin/python --no-deps "$RUNNER_TEMP"/wheels/*.whl
-          demo="$RUNNER_TEMP/release-demo"
-          .venv/bin/afcms init-site --root "$demo" --preset editorial --base-url https://example.org/demo
-          .venv/bin/afcms build --root "$demo" --as-of 2026-12-01T05:00:00Z
+          .venv/bin/python scripts/check_wheel.py "$RUNNER_TEMP"/wheels/*.whl
+          cd "$RUNNER_TEMP/wheels"
+          for wheel in *.whl; do sha256sum "$wheel" > "$wheel.sha256"; done
       - name: Опубликовать wheel в GitHub Releases
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" "$RUNNER_TEMP"/wheels/*.whl \
+          gh release create "$GITHUB_REF_NAME" "$RUNNER_TEMP"/wheels/*.whl "$RUNNER_TEMP"/wheels/*.whl.sha256 \
             --verify-tag --generate-notes

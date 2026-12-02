@@ -1,19 +1,26 @@
 from collections.abc import Callable
-from datetime import datetime
+from datetime import datetime, timezone
 from hashlib import sha256
 from importlib.resources import files
 from pathlib import Path
+from typing import Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from .assets import Artifacts, AssetCatalog
-from .collections import load_collections, load_data, load_navigation
+from .collections import (
+    load_collections,
+    load_data,
+    load_navigation,
+    resolve_navigation,
+)
 from .components import Components, PageComponents
 from .config import load_config
 from .content import Page, discover_pages
-from .diagnostics import CheckError, Diagnostic, ProjectError
+from .diagnostics import Diagnostic, ProjectError, apply_levels
 from .files import dump_json, project_path
 from .html import DocumentSlots, component_tags, inject_head
+from .online import NetworkResult
 from .output import MANIFEST, write_output
 from .references import References
 from .scheduling import publishable
@@ -24,33 +31,65 @@ from .validation import Quality, validate_encoding
 
 
 class BuildResult(BaseModel):
-    output_dir: Path
-    pages_built: int
-    assets_written: int
+    operation: Literal["build", "check", "report"]
+    as_of: datetime = Field(description="Применённый срез в UTC")
+    output_written: bool = Field(description="Результат этой операции записан на диск")
+    planned_output_dir: Path = Field(
+        description="Настроенный каталог для записи при build"
+    )
+    output_dir: Path | None = Field(description="Каталог, записанный этой операцией")
+    pages_built: int = Field(description="Количество отрендеренных материалов")
+    assets_processed: int = Field(
+        description="Количество выходных файлов ресурсов, рассчитанных сборкой"
+    )
+    assets_written: int = Field(
+        description="Количество файлов ресурсов, записанных на диск"
+    )
     diagnostics: list[Diagnostic]
-    manifest_path: Path
+    manifest_path: Path | None = Field(
+        description="Путь к манифесту, записанному этой операцией"
+    )
+    manifest_sha256: str | None = Field(description="SHA-256 записанного манифеста")
+    network_checks: list[NetworkResult]
+
+
+class BuildResponse(BuildResult):
+    ok: Literal[True]
 
 
 def build(
-    root: Path, as_of: datetime, *, write: bool = True, online: bool = False
+    root: Path,
+    as_of: datetime,
+    *,
+    write: bool = True,
+    online: bool = False,
+    report: bool = False,
 ) -> BuildResult:
     if as_of.utcoffset() is None:
         raise ProjectError("E601", "Для as_of требуется часовой пояс")
+    as_of = as_of.astimezone(timezone.utc)
     config = load_config(root)
     validate_encoding(root, config)
     pages = discover_pages(root, config)
     eligible = {key: page for key, page in pages.items() if publishable(page, as_of)}
-    collections = load_collections(root, config, pages, eligible)
-    data = load_data(root, config)
-    navigation = load_navigation(root, config, data, pages, eligible)
+    definitions, diagnostics = load_collections(root, config, pages)
+    collections = {
+        name: collection.published(as_of) for name, collection in definitions.items()
+    }
+    data, sources = load_data(root, config)
+    navigation = load_navigation(
+        data,
+        sources.get("navigation", root / config.paths.data / "navigation.yml"),
+        pages,
+    )
     registry = Components(root, config)
     assets = AssetCatalog(root, config, registry.files)
     output = Artifacts()
     renderer = Renderer(root, config)
     renderer.validate_sources(pages)
     urls = URLResolver(config)
+    menu = resolve_navigation(navigation.root, eligible, urls)
     graph = {}
-    diagnostics = []
     runtime_data = files("afcms").joinpath("component-runtime.js").read_bytes()
     runtime = "_afcms/components.js"
     if config.build.fingerprint_assets:
@@ -62,7 +101,7 @@ def build(
             "site": config.site,
             "collections": collections,
             "data": data,
-            "navigation": navigation,
+            "navigation": menu,
             "as_of": as_of,
         }
         references = References(page, eligible, urls)
@@ -111,18 +150,9 @@ def build(
         set(registry.items),
         {component for entry in graph.values() for component in entry["components"]},
     )
-    if online:
-        quality.check_online()
+    network_checks = quality.check_online() if online else []
     diagnostics.extend(quality.diagnostics)
-    diagnostics = [
-        item.model_copy(
-            update={"severity": config.quality.levels.get(item.code, item.severity)}
-        )
-        for item in diagnostics
-        if config.quality.levels.get(item.code) != "off"
-    ]
-    if any(item.severity == "error" for item in diagnostics):
-        raise CheckError(diagnostics)
+    diagnostics = apply_levels(diagnostics, config.quality.levels)
     for page_id, entry in graph.items():
         entry["links"] = sorted(quality.links[page_id])
     manifest = {
@@ -137,11 +167,18 @@ def build(
     if write:
         write_output(destination, output)
     return BuildResult(
-        output_dir=destination,
+        operation="build" if write else ("report" if report else "check"),
+        as_of=as_of,
+        output_written=write,
+        planned_output_dir=destination,
+        output_dir=destination if write else None,
         pages_built=len(eligible),
-        assets_written=asset_count,
+        assets_processed=asset_count,
+        assets_written=asset_count if write else 0,
         diagnostics=diagnostics,
-        manifest_path=destination / MANIFEST,
+        manifest_path=destination / MANIFEST if write else None,
+        manifest_sha256=sha256(output[MANIFEST].data).hexdigest() if write else None,
+        network_checks=network_checks,
     )
 
 

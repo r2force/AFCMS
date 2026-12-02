@@ -122,6 +122,7 @@ class SEOOptions(Contract):
 
 
 class QualityOptions(Contract):
+    source_excludes: list[LocalPath] = Field(default_factory=list)
     levels: dict[
         Annotated[str, Field(pattern=r"^W[0-9]{3}$")],
         Literal["warning", "error", "off"],
@@ -150,6 +151,7 @@ VALIDATION_MESSAGES = {
     "bool_parsing": "ожидается логическое значение",
     "list_type": "ожидается список",
     "dict_type": "ожидается объект",
+    "recursion_loop": "циклическая ссылка в данных",
     "timezone_aware": "требуется часовой пояс или смещение UTC",
     "datetime_from_date_parsing": "ожидается дата и время ISO 8601",
 }

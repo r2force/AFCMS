@@ -12,8 +12,10 @@
 .github/workflows/scheduler.yml
 .github/workflows/validate.yml
 .gitignore
+AFCMS-CLI.md
 AGENTS.md
 README.md
+afcms-install.json
 afcms-version.txt
 assets/css/site.css
 assets/images/park.svg
@@ -64,8 +66,12 @@ design/layouts/base.html.j2
 design/macros/links.html.j2
 design/partials/navigation.html.j2
 requirements.lock
+schemas/build_result.json
+schemas/collection.json
 schemas/component.json
 schemas/content/front-matter.json
+schemas/navigation.json
 schemas/site.json
+scripts/install_afcms.py
 scripts/pages_changed.py
 site.yml

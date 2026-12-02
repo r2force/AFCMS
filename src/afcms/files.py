@@ -1,5 +1,6 @@
 import json
 from pathlib import Path, PurePosixPath
+from urllib.parse import urlsplit
 
 import yaml
 
@@ -40,6 +41,20 @@ def relative_path(value: str) -> str:
     return value
 
 
+def http_url(value: str) -> str:
+    url = urlsplit(value)
+    if (
+        url.scheme not in {"http", "https"}
+        or not url.hostname
+        or url.username is not None
+        or url.port == 0
+        or any(char.isspace() or ord(char) < 32 for char in value)
+        or "\\" in value
+    ):
+        raise ValueError("ожидается HTTP(S) URL без учётных данных и пробелов")
+    return value
+
+
 def project_path(root: Path, name: str) -> Path:
     try:
         relative_path(name)
@@ -53,25 +68,26 @@ def project_path(root: Path, name: str) -> Path:
     return path
 
 
-def read_text(path: Path) -> str:
+def read_text(path: Path, *, reason="AFCMS загружает файл как исходник") -> str:
     try:
         data = path.read_bytes()
     except OSError as error:
         raise ProjectError("E101", "Не удалось прочитать файл", path) from error
     if data.startswith(b"\xef\xbb\xbf"):
-        raise ProjectError("E102", "Обнаружен UTF-8 BOM", path, 1)
+        raise ProjectError("E102", "Обнаружен UTF-8 BOM", path, 1, reason)
     if b"\r" in data:
         raise ProjectError(
             "E102",
             "Требуются окончания строк LF",
             path,
             data[: data.index(b"\r")].count(b"\n") + 1,
+            reason,
         )
     try:
         return data.decode("utf-8")
     except UnicodeDecodeError as error:
         line = data[: error.start].count(b"\n") + 1
-        raise ProjectError("E102", "Некорректный UTF-8", path, line) from error
+        raise ProjectError("E102", "Некорректный UTF-8", path, line, reason) from error
 
 
 class UniqueLoader(yaml.SafeLoader):
