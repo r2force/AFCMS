@@ -5,13 +5,14 @@ import ssl
 import sys
 from importlib.metadata import distribution, version
 from pathlib import Path
+from threading import TIMEOUT_MAX
 
 from .build import build
 from .diagnostics import Diagnostic, ProjectError
 from .files import dump_json
 from .harness import budgets, context_pack, list_tasks, parse_task
 from .indexing import CONTRACT_MODELS, Project, write_index
-from .online import ssl_settings
+from .online import TIMEOUT_SECONDS, ssl_settings
 from .preset import PRESETS, generate_site
 from .preview import preview
 from .scheduling import events, parse_as_of
@@ -33,6 +34,17 @@ class Parser(argparse.ArgumentParser):
         for original, translated in translations.items():
             message = message.replace(original, translated)
         raise ArgumentError(message)
+
+
+def parse_online_timeout(value: str) -> float:
+    message = f"--online-timeout должен быть числом больше 0 и меньше {TIMEOUT_MAX}"
+    try:
+        timeout = float(value)
+    except ValueError as error:
+        raise ArgumentError(message) from error
+    if not 0 < timeout < TIMEOUT_MAX:
+        raise ArgumentError(message)
+    return timeout
 
 
 def parser() -> argparse.ArgumentParser:
@@ -71,6 +83,12 @@ def parser() -> argparse.ArgumentParser:
             "--as-of", help="Дата и время ISO 8601 с часовым поясом"
         )
     options["check"].add_argument("--online", action="store_true")
+    options["check"].add_argument(
+        "--online-timeout",
+        type=parse_online_timeout,
+        metavar="СЕКУНДЫ",
+        help=f"Тайм-аут операции сокета для --online (по умолчанию {TIMEOUT_SECONDS} с)",
+    )
     init = options["init-site"]
     init.add_argument("--preset", choices=PRESETS, default="editorial")
     init.add_argument("--name", default="Пример сайта")
@@ -194,11 +212,16 @@ def dispatch(args) -> dict | None:
         if args.as_of is not None and args.kind not in {"collection", "navigation"}:
             raise ArgumentError("--as-of поддерживают только collection и navigation")
     if command in {"build", "check", "report"}:
+        online = getattr(args, "online", False)
+        timeout = getattr(args, "online_timeout", None)
+        if timeout is not None and not online:
+            raise ArgumentError("--online-timeout требует --online")
         result = build(
             root,
             parse_as_of(args.as_of),
             write=command == "build",
-            online=getattr(args, "online", False),
+            online=online,
+            online_timeout=TIMEOUT_SECONDS if timeout is None else timeout,
             report=command == "report",
         )
         return result.model_dump(mode="json")

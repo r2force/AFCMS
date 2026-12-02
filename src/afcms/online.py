@@ -10,7 +10,7 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, HTTPSHandler, Request, build_opener
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 TIMEOUT_SECONDS = 5
 MAX_ATTEMPTS_PER_METHOD = 2
@@ -30,6 +30,9 @@ class NetworkResult(BaseModel):
     http_status: int | None
     error_type: str | None
     duration_ms: int
+    timeout_seconds: float = Field(
+        gt=0, description="Тайм-аут операции сокета в секундах"
+    )
     attempts: int
     source: str
     redirects: list[Redirect]
@@ -100,7 +103,9 @@ def transport_failure(error, context: ssl.SSLContext) -> Failure:
     return Failure("transport", getattr(reason, "errno", None) == ECONNRESET)
 
 
-def check_url(url: str, source: Path, context: ssl.SSLContext) -> NetworkResult:
+def check_url(
+    url: str, source: Path, context: ssl.SSLContext, *, timeout: float = TIMEOUT_SECONDS
+) -> NetworkResult:
     redirects = Redirects()
     opener = build_opener(redirects, HTTPSHandler(context=context))
     started = monotonic()
@@ -115,9 +120,7 @@ def check_url(url: str, source: Path, context: ssl.SSLContext) -> NetworkResult:
         status = None
         failure = None
         try:
-            with opener.open(
-                Request(url, method=method), timeout=TIMEOUT_SECONDS
-            ) as response:
+            with opener.open(Request(url, method=method), timeout=timeout) as response:
                 final_url = response.geturl()
                 status = response.status
         except HTTPError as error:
@@ -146,6 +149,7 @@ def check_url(url: str, source: Path, context: ssl.SSLContext) -> NetworkResult:
         http_status=status,
         error_type=failure.kind if failure else None,
         duration_ms=round((monotonic() - started) * 1000),
+        timeout_seconds=timeout,
         attempts=attempts,
         source=str(source),
         redirects=redirects.chain,
@@ -173,5 +177,6 @@ def failure_message(result: NetworkResult) -> str:
             cause = f"{cause} ({details})"
     return (
         f"URL недоступен: {result.url} → {result.final_url}, {result.method}, "
-        f"{cause}, попыток {result.attempts}, {result.duration_ms} мс"
+        f"{cause}, попыток {result.attempts}, {result.duration_ms} мс, "
+        f"тайм-аут сокета {result.timeout_seconds:g} с"
     )

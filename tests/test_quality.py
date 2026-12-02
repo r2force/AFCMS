@@ -191,7 +191,7 @@ def test_unmanaged_output_and_symlink_are_preserved(site):
 
 
 def test_online_mode_is_explicit(site, monkeypatch):
-    from afcms.online import NetworkResult
+    from afcms.online import TIMEOUT_SECONDS, NetworkResult
 
     put(
         site,
@@ -201,8 +201,9 @@ def test_online_mode_is_explicit(site, monkeypatch):
     )
     seen = []
 
-    def fetch(url, source, context):
+    def fetch(url, source, context, *, timeout):
         assert context.check_hostname
+        assert timeout == TIMEOUT_SECONDS
         seen.append(url)
         return NetworkResult(
             url=url,
@@ -211,6 +212,7 @@ def test_online_mode_is_explicit(site, monkeypatch):
             http_status=200,
             error_type=None,
             duration_ms=1,
+            timeout_seconds=timeout,
             attempts=1,
             source=str(source),
             redirects=[],

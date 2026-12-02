@@ -20,7 +20,7 @@ from .content import Page, discover_pages
 from .diagnostics import Diagnostic, ProjectError, apply_levels
 from .files import dump_json, project_path
 from .html import DocumentSlots, component_tags, inject_head
-from .online import NetworkResult
+from .online import TIMEOUT_SECONDS, NetworkResult
 from .output import MANIFEST, write_output
 from .references import References
 from .scheduling import publishable
@@ -63,6 +63,7 @@ def build(
     *,
     write: bool = True,
     online: bool = False,
+    online_timeout: float = TIMEOUT_SECONDS,
     report: bool = False,
 ) -> BuildResult:
     if as_of.utcoffset() is None:
@@ -150,7 +151,7 @@ def build(
         set(registry.items),
         {component for entry in graph.values() for component in entry["components"]},
     )
-    network_checks = quality.check_online() if online else []
+    network_checks = quality.check_online(timeout=online_timeout) if online else []
     diagnostics.extend(quality.diagnostics)
     diagnostics = apply_levels(diagnostics, config.quality.levels)
     for page_id, entry in graph.items():

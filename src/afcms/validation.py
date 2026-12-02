@@ -12,7 +12,7 @@ from .content import Page
 from .diagnostics import Diagnostic, ProjectError
 from .files import TEXT_SUFFIXES, project_path, read_text
 from .images import audit_images, load_profiles
-from .online import check_url, failure_message
+from .online import TIMEOUT_SECONDS, check_url, failure_message
 from .urls import URLResolver, page_output
 
 IGNORED = {
@@ -303,12 +303,12 @@ class Quality:
             )
         )
 
-    def check_online(self):
+    def check_online(self, *, timeout: float = TIMEOUT_SECONDS):
         self.external.setdefault(self.urls.absolute("/"), self.root / "site.yml")
         context = ssl.create_default_context()
         results = []
         for url, source in sorted(self.external.items()):
-            result = check_url(url, source, context)
+            result = check_url(url, source, context, timeout=timeout)
             results.append(result)
             if result.error_type:
                 self.diagnostics.append(
