@@ -32,7 +32,7 @@ uv run --locked ruff check src tests
 uv run --locked ruff format --check src tests
 uv run --locked pytest -q
 uv build
-.venv/bin/python scripts/check_wheel.py dist/afcms-0.3.0-py3-none-any.whl
+.venv/bin/python scripts/check_wheel.py dist/afcms-0.3.1-py3-none-any.whl
 ```
 
 Для браузерной проверки демо выполните `uv run --locked --group browser playwright install chromium` и `AFCMS_BROWSER_TESTS=1 uv run --locked --group browser pytest -q -m browser`.
