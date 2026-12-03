@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from importlib.resources import files
 
 from .build import build
 from .scheduling import parse_as_of
@@ -135,8 +136,15 @@ def context_pack(project: Project, task: str, target: str | None) -> dict:
         "omitted": {},
     }
     skill_path = project_path(project.root, skill)
+    rules_location = skill
     if skill_path.is_file():
         result["rules"] = read_text(skill_path)
+    else:
+        bundled_skill = files("afcms").joinpath(
+            "presets", "common", "skills", definition.skill, "SKILL.md"
+        )
+        result["rules"] = bundled_skill.read_text(encoding="utf-8")
+        rules_location = str(bundled_skill)
     listing = project.summary()
     paths = listing["paths"]
     relevant = {
@@ -226,7 +234,7 @@ def context_pack(project: Project, task: str, target: str | None) -> dict:
         else:
             if "rules" in result:
                 del result["rules"]
-                omitted["rules"] = {"retrieve": skill}
+                omitted["rules"] = {"retrieve": rules_location}
             elif "target" in result:
                 del result["target"]
                 omitted["target"] = {

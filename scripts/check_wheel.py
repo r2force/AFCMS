@@ -11,6 +11,7 @@ from tempfile import TemporaryDirectory
 from zipfile import ZipFile
 
 AS_OF = "2026-12-02T00:00:00Z"
+SKILL_PREFIX = "afcms/presets/common/skills/"
 
 
 def execute(*args, cwd=None):
@@ -32,6 +33,11 @@ def check(wheel_path, root):
     with ZipFile(wheel_path) as wheel:
         assert not any(path.endswith(".pyc") for path in wheel.namelist())
         wheel.extract("afcms/presets/common/requirements.lock", root)
+        skills = {
+            ".agents/skills/" + name.removeprefix(SKILL_PREFIX): wheel.read(name)
+            for name in wheel.namelist()
+            if name.startswith(SKILL_PREFIX) and name.endswith("/SKILL.md")
+        }
     lock = root / "afcms/presets/common/requirements.lock"
     execute(python, "-m", "pip", "install", "--require-hashes", "-r", lock)
     execute(python, "-m", "pip", "install", "--no-deps", wheel_path)
@@ -73,6 +79,9 @@ def check(wheel_path, root):
     tasks = json_command(python, site, "context", "--list-tasks")["tasks"]
     for task in tasks:
         pack = json_command(python, site, "context", "--task", task["name"])
+        skill_path = site / pack["skill"]
+        assert skill_path.read_bytes() == skills[pack["skill"]]
+        assert pack["rules"] == skills[pack["skill"]].decode("utf-8")
         for command, effects in pack["command_effects"].items():
             arguments = shlex.split(command)[1:]
             if effects["network"]:
@@ -81,6 +90,11 @@ def check(wheel_path, root):
             if arguments[0] in {"build", "check", "scheduling", "inspect"}:
                 arguments.extend(("--as-of", AS_OF))
             assert json_command(python, site, *arguments)["ok"]
+
+    skill = ".agents/skills/cms-overview/SKILL.md"
+    (site / skill).unlink()
+    overview = json_command(python, site, "context", "--task", "overview")
+    assert overview["skill"] == skill and overview["rules"] == skills[skill].decode("utf-8")
 
     first = json_command(python, site, "build", "--as-of", AS_OF)
     assert first == json_command(python, site, "build", "--as-of", AS_OF)

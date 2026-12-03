@@ -34,6 +34,19 @@ def page(root, path, page_id, title, **fields):
     )
 
 
+def test_context_prefers_project_skill_and_falls_back_to_package(tmp_path, capsys):
+    init(tmp_path, capsys)
+    args = ("context", "--task", "overview")
+    packaged = read(tmp_path, capsys, *args)
+    skill = tmp_path / packaged["skill"]
+    assert packaged["rules"] == skill.read_text(encoding="utf-8")
+    custom = "Инструкция сайта\n"
+    skill.write_text(custom, encoding="utf-8")
+    assert read(tmp_path, capsys, *args)["rules"] == custom
+    skill.unlink()
+    assert read(tmp_path, capsys, *args) == packaged
+
+
 def test_task_catalog_examples_and_budget(tmp_path, capsys):
     catalog = read(tmp_path, capsys, "context", "--list-tasks")["tasks"]
     init(tmp_path, capsys)
