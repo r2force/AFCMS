@@ -1,0 +1,67 @@
+<section id="low-vision-panel" class="container low-vision-panel" aria-labelledby="low-vision-label" hidden>
+  <details open>
+    <summary id="low-vision-label">Настройки версии для слабовидящих</summary>
+    <form>
+      <div class="low-vision-fields">
+        <label>
+          Размер шрифта
+          <select name="size">
+            <option value="100">100%</option>
+            <option value="125" selected>125%</option>
+            <option value="150">150%</option>
+          </select>
+        </label>
+        <label>
+          Шрифт
+          <select name="font">
+            <option value="sans">Без засечек</option>
+            <option value="serif">С засечками</option>
+          </select>
+        </label>
+        <label>
+          Цветовая схема
+          <select name="theme">
+            <option value="light">Чёрный на белом</option>
+            <option value="dark">Белый на чёрном</option>
+            <option value="yellow">Чёрный на жёлтом</option>
+          </select>
+        </label>
+        <label class="low-vision-images">
+          <input type="checkbox" name="images" checked>
+          Показывать изображения
+        </label>
+      </div>
+      <fieldset data-low-vision-audio>
+        <legend>Озвучивание</legend>
+        <div class="low-vision-fields">
+          <label>
+            Скорость чтения
+            <select name="rate">
+              <option value="0.8">Медленная</option>
+              <option value="1" selected>Обычная</option>
+              <option value="1.25">Быстрая</option>
+            </select>
+          </label>
+          <label>
+            Громкость
+            <select name="volume">
+              <option value="0.25">25%</option>
+              <option value="0.5">50%</option>
+              <option value="0.75">75%</option>
+              <option value="1" selected>100%</option>
+            </select>
+          </label>
+        </div>
+        <div class="low-vision-actions">
+          <button type="button" data-read-page>Озвучить страницу</button>
+          <button type="button" data-stop-reading disabled>Остановить</button>
+        </div>
+      </fieldset>
+      <p class="low-vision-speech-status" role="status" data-speech-status></p>
+      <div class="low-vision-actions">
+        <button type="button" data-low-vision-reset>Сбросить настройки</button>
+        <button type="button" data-low-vision-exit>Обычная версия</button>
+      </div>
+    </form>
+  </details>
+</section>

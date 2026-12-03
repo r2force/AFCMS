@@ -190,3 +190,27 @@ def test_nested_navigation_keyboard(tmp_path, chromium):
         expect(menu.get_by_role("link", name="Контакты")).to_be_focused()
     finally:
         page.close()
+
+
+@pytest.mark.parametrize("prefix", ["", "/library"])
+def test_preferences_browser(tmp_path, prefix):
+    from playwright import __file__ as playwright_path
+
+    generate_site(
+        tmp_path,
+        "accessible",
+        {"name": "Город", "base_url": f"https://example.org{prefix}"},
+        dry_run=False,
+    )
+    result = build(tmp_path, parse_as_of(AS_OF))
+    driver = Path(playwright_path).parent / "driver"
+    subprocess.run(
+        [
+            driver / "node",
+            tmp_path / "scripts/check_site_preferences.cjs",
+            result.output_dir,
+        ],
+        env={**os.environ, "AFCMS_PLAYWRIGHT": str(driver / "package")},
+        check=True,
+        timeout=120,
+    )

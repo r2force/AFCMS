@@ -121,7 +121,14 @@ class SEOOptions(Contract):
     error_page: bool = True
 
 
+class SitePreferences(Contract):
+    cookie_page: Identifier = "cookie-info"
+    privacy_page: Identifier = "privacy-policy"
+
+
 class QualityOptions(Contract):
+    legacy_markup: bool = False
+    site_preferences: SitePreferences | None = None
     source_excludes: list[LocalPath] = Field(default_factory=list)
     levels: dict[
         Annotated[str, Field(pattern=r"^W[0-9]{3}$")],

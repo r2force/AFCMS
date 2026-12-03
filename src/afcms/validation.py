@@ -2,6 +2,7 @@ import re
 import ssl
 from collections import Counter, defaultdict
 from pathlib import Path
+from xml.etree import ElementTree
 from urllib.parse import unquote, urljoin, urlsplit
 
 import html5lib
@@ -12,6 +13,8 @@ from .content import Page
 from .diagnostics import Diagnostic, ProjectError
 from .files import TEXT_SUFFIXES, project_path, read_text
 from .images import audit_images, load_profiles
+from .seo import inspect_metadata
+from .preferences import preference_problems
 from .online import TIMEOUT_SECONDS, check_url, failure_message
 from .urls import URLResolver, page_output
 
@@ -67,6 +70,7 @@ class Quality:
         self.html_issues: dict[str, tuple[list, Counter]] = {}
         self.diagnostics: list[Diagnostic] = []
         self.external: dict[str, Path] = {}
+        self.image_measurements = {}
         self.images: dict[str, list[tuple[Path, str | None]]] = defaultdict(list)
         self.inbound: set[str] = set()
         self.used: set[str] = set()
@@ -191,6 +195,39 @@ class Quality:
                         source,
                         f"Повторное SEO-поле {key}, первый источник {first}",
                     )
+
+        def track_image(reference):
+            target = self.local_target(
+                reference, base, source, asset=True, anchor=False
+            )
+            if target:
+                self.images[target].append((source, page.image_profile))
+
+        inspect_metadata(
+            doc,
+            page,
+            base,
+            lambda message: self.add("W715", source, message),
+            track_image,
+        )
+        if page.image and not (page.image_alt or "").strip():
+            self.add("W712", source, f"Укажите image_alt для обложки {page.image}")
+        main = doc.find(".//main")
+        if len(list(doc.iter("h1"))) != 1:
+            self.add("W714", source, "Ожидается один основной заголовок h1")
+        if main is not None:
+            for img in main.iter("img"):
+                if (
+                    "alt" in img.attrib
+                    and not img.get("alt", "").strip()
+                    and img.get("role") not in {"presentation", "none"}
+                    and img.get("aria-hidden") != "true"
+                ):
+                    self.add(
+                        "W712",
+                        source,
+                        f"Добавьте описание изображения {img.get('src')}",
+                    )
         for node in doc.iter():
             if node.tag == "img" and "alt" not in node.attrib:
                 self.add(
@@ -236,7 +273,7 @@ class Quality:
                         self.images[target].append(
                             (source, node.get("data-afcms-image-profile"))
                         )
-        for image in sorted({page.image, page.seo.image} - {None}):
+        for image in sorted({page.image, page.seo.image, *page.seo.images} - {None}):
             path = assets.output_path(image)
             if path not in self.output:
                 self.add("E704", source, f"Ресурс не найден: {image}")
@@ -265,8 +302,58 @@ class Quality:
         components: set[str],
         used_components: set[str],
     ):
+        preferences = self.config.quality.site_preferences
+        if preferences is not None:
+            urls = {
+                page.id: self.urls.page(page.route, absolute=True) for page in pages
+            }
+            for page in pages:
+                doc = self.document(page_output(page.route))
+                for message in preference_problems(doc, page.id, urls, preferences):
+                    self.diagnostics.append(
+                        Diagnostic(
+                            code="E712",
+                            file=str(page.source_path),
+                            message=f"{page.id}: {message}",
+                            hint="Сверьте общий layout и partials с примером accessible.",
+                        )
+                    )
         for page in pages:
             self.page(page, assets)
+        if self.config.seo.sitemap:
+            found = [
+                el.text
+                for el in ElementTree.fromstring(
+                    self.output["sitemap.xml"].data
+                ).findall("{*}url/{*}loc")
+            ]
+            indexable = {
+                self.urls.page(page.route, absolute=True)
+                for page in pages
+                if page.visibility == "public"
+                and not any(
+                    {"none", "noindex"}
+                    & set(re.split(r"[,\s]+", n.get("content", "").lower()))
+                    for n in self.document(page_output(page.route)).iter("meta")
+                    if n.get("name", "").lower() == "robots"
+                )
+            }
+            if set(found) != indexable or len(found) != len(indexable):
+                self.add(
+                    "W715",
+                    self.root / "site.yml",
+                    "Состав sitemap расходится с индексируемыми страницами",
+                )
+            if (
+                self.config.seo.robots
+                and f"Sitemap: {self.urls.absolute('sitemap.xml')}"
+                not in self.output["robots.txt"].data.decode().splitlines()
+            ):
+                self.add(
+                    "W715",
+                    self.root / "site.yml",
+                    "Проверьте адрес sitemap в robots.txt",
+                )
         for name in sorted(self.output):
             if name.endswith(".css"):
                 self.stylesheet(name)
@@ -299,7 +386,10 @@ class Quality:
             )
         self.diagnostics.extend(
             audit_images(
-                self.output, load_profiles(self.root, self.config), self.images
+                self.output,
+                load_profiles(self.root, self.config),
+                self.images,
+                self.image_measurements,
             )
         )
 

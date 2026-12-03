@@ -1,0 +1,7 @@
+<section aria-label="Связь с редакцией">
+<p><a href="mailto:{{ data.editorial.email }}">{{ data.editorial.email }}</a></p>
+{% set hours = data.editorial.hours %}
+<p data-hours data-days="{{ hours.days | join(',') }}" data-open="{{ hours.open }}" data-close="{{ hours.close }}" data-zone="{{ site.timezone }}">
+{% set days = ["пн", "вт", "ср", "чт", "пт", "сб", "вс"] %}
+Редакция работает {% for day in hours.days %}{{ days[day-1] }}{{ ", " if not loop.last }}{% endfor %}, {{ hours.open }}–{{ hours.close }}. <span data-open-status></span></p>
+</section>

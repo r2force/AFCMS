@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="{{ site.language }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="stylesheet" href="{{ asset_url('css/site.css') }}">
+  <link rel="stylesheet" data-preferences-style href="{{ asset_url('css/low-vision.css') }}">
+  <link rel="modulepreload" href="{{ asset_url('js/low-vision-speech.js') }}">
+  <script type="module" data-preferences-script src="{{ asset_url('js/site-preferences.js') }}"></script>
+  <script type="module" src="{{ asset_url('js/hours.js') }}"></script>
+  {% block head %}{% endblock %}
+</head>
+<body data-preferences-site="{{ site.base_url }}">
+  <a class="skip-link" href="#main">К содержимому</a>
+  {% include "partials/navigation.html.j2" %}
+  <div class="preferences-bar"><button type="button" data-low-vision-toggle aria-controls="low-vision-panel" aria-pressed="false" hidden>Версия для слабовидящих</button></div>
+  {% include "partials/low-vision.html.j2" %}
+  <main id="main">{% block content %}{% endblock %}</main>
+  {% if page.id in ["home", "contacts"] %}{% include "partials/contact-details.html.j2" %}{% endif %}
+  <footer class="site-footer"><p>{{ site.name }}</p></footer>
+  {% include "partials/cookie-notice.html.j2" %}
+</body>
+</html>

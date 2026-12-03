@@ -5,7 +5,7 @@ import subprocess
 import sys
 
 TEXT_SUFFIXES = {
-    ".css", ".html", ".j2", ".js", ".json", ".lock", ".md", ".py",
+    ".cjs", ".css", ".html", ".j2", ".js", ".json", ".lock", ".md", ".py",
     ".svg", ".toml", ".txt", ".xml", ".yaml", ".yml",
 }
 

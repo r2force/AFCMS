@@ -1,3 +1,4 @@
+import json
 from datetime import date, datetime, time, timezone
 from email.utils import format_datetime
 from html import escape
@@ -27,6 +28,16 @@ def page_tags(
     image = (
         assets.url(image_path, page.source_path, absolute=True) if image_path else None
     )
+    images = list(
+        dict.fromkeys(
+            ([image] if image else [])
+            + [
+                assets.url(path, page.source_path, absolute=True)
+                for path in page.seo.images
+            ]
+        )
+    )
+    image = next(iter(images), None)
     tags = []
     if "title" not in slots.tags:
         tags.append(f"<title>{escape(title)}</title>")
@@ -47,8 +58,13 @@ def page_tags(
     }
     if page.visibility == "unlisted":
         fields["robots"] = "noindex"
+    elif page.image_profile == "discover":
+        fields["robots"] = "max-image-preview:large"
     for name, value in fields.items():
-        if value is not None and (name not in slots.keys or name == "robots"):
+        if value is not None and (
+            name not in slots.keys
+            or (name == "robots" and page.visibility == "unlisted")
+        ):
             attr = "property" if name.startswith("og:") else "name"
             tags.append(f'<meta {attr}="{name}" content="{escape(value)}">')
     if config.seo.json_ld and not slots.json_ld:
@@ -59,9 +75,16 @@ def page_tags(
             "url": canonical,
             "inLanguage": config.site.language,
         }
+        if page.date:
+            metadata.update(
+                headline=title,
+                publisher={"@type": "Organization", "name": config.site.name},
+            )
+            if page.seo.author:
+                metadata["author"] = {"@type": "Person", "name": page.seo.author}
         for key, value in {
             "description": description,
-            "image": image,
+            "image": images if len(images) > 1 else image,
             "datePublished": page.date.isoformat() if page.date else None,
             "dateModified": page.updated.isoformat() if page.updated else None,
         }.items():
@@ -147,3 +170,76 @@ def rss_time(value: date | datetime) -> datetime:
         if value.utcoffset() is not None
         else value.replace(tzinfo=timezone.utc)
     )
+
+
+def structured_nodes(value):
+    if isinstance(value, list):
+        for item in value:
+            yield from structured_nodes(item)
+    elif isinstance(value, dict):
+        yield value
+        if "@graph" in value:
+            yield from structured_nodes(value["@graph"])
+    else:
+        raise ValueError("Ожидается объект или массив JSON-LD")
+
+
+def inspect_metadata(doc, page, base, report, image_ref):
+    head = doc.find("head")
+    if head is None:
+        return
+    tags = {
+        node.get("property") or node.get("name"): node.get("content", "")
+        for node in head.iter("meta")
+    }
+    title = head.findtext("title", "")
+    for key, expected in (
+        ("og:url", base),
+        ("og:title", title),
+        ("twitter:title", title),
+        ("og:description", tags.get("description")),
+        ("twitter:description", tags.get("description")),
+        ("twitter:image", tags.get("og:image")),
+    ):
+        if tags.get(key) != expected:
+            report(f"Проверьте {key}, ожидается {expected}")
+    if len(head.findall("title")) != 1:
+        report("Ожидается один title")
+    for script in head.findall("script[@type='application/ld+json']"):
+        try:
+            nodes = list(structured_nodes(json.loads(script.text or "")))
+        except (ValueError, RecursionError):
+            report("Некорректный JSON-LD, проверьте объекты и @graph")
+            continue
+        for node in nodes:
+            types = node.get("@type", [])
+            types = types if isinstance(types, list) else [types]
+            if not any(
+                kind in ("Article", "NewsArticle", "BlogPosting", "WebPage")
+                for kind in types
+            ):
+                continue
+            if "url" in node and node["url"] != base:
+                report("URL страницы в JSON-LD расходится с canonical")
+            images = node.get("image", [])
+            urls = []
+            for image in images if isinstance(images, list) else [images]:
+                if isinstance(image, dict):
+                    image = (
+                        image.get("url") or image.get("contentUrl") or image.get("@id")
+                    )
+                if isinstance(image, str):
+                    urls.append(image)
+                    image_ref(image)
+            if urls and tags.get("og:image") and tags["og:image"] not in urls:
+                report("Обложка og:image отсутствует в JSON-LD")
+            if (
+                page.date
+                and not node.get("author")
+                and any(
+                    kind in ("Article", "NewsArticle", "BlogPosting") for kind in types
+                )
+            ):
+                report(
+                    "В JSON-LD статьи отсутствует автор. Добавьте подтверждённое имя в seo.author"
+                )

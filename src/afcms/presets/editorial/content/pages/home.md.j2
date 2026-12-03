@@ -9,6 +9,7 @@ route: /
 
 ## Последняя публикация
 
-{{ component("article-grid", articles=[{"title": "Прогулка вдоль реки", "url": url_for("example-article")}]) }}
+{% from "macros/publications.html.j2" import cards with context %}
+{{ cards(collections.publications[:1]) }}
 
 [Все места]({{ url_for("places") }}) · [О проекте]({{ url_for("about") }})

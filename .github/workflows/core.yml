@@ -40,7 +40,11 @@ jobs:
           version: "0.13.10"
       - run: uv sync --locked --python 3.12 --group browser
       - run: uv run --locked --group browser playwright install --with-deps --only-shell chromium
-      - run: uv run --locked --group browser pytest -q -m browser --basetemp "$RUNNER_TEMP/browser-tests"
+      - name: Установить проверяемый wheel для браузерных сценариев
+        run: |
+          uv build --wheel --out-dir "$RUNNER_TEMP/wheels"
+          uv pip install --no-deps --reinstall "$RUNNER_TEMP"/wheels/*.whl
+      - run: .venv/bin/pytest -q -m browser --basetemp "$RUNNER_TEMP/browser-tests"
         env:
           AFCMS_BROWSER_TESTS: "1"
           AFCMS_VISUAL_TESTS: "1"

@@ -1513,6 +1513,10 @@ afcms = "afcms.cli:main"
 
 ---
 
+## Поставка 0.3.0
+
+Этапы 2, 6 и 7 охватывают Markdown-изображения `asset:`, проверку разметки, SEO, доступности и комплектный preset `accessible`. Этап 8 проверяет публикацию из wheel. `quality.site_preferences` включает проверку панели и уведомления для каждого материала. Отсутствие настройки сохраняет совместимость существующих layouts. `quality.legacy_markup` включает проверку импорта. Результаты сборки содержат `image_measurements`. Новые поля `seo.author`, `seo.images`, `min_area` и `aspect_ratios` описаны в справке. [Контракты, примеры и переход с предыдущей версии](../src/afcms/presets/common/AFCMS-CLI.md)
+
 # 21. Сквозные acceptance tests
 
 ## Сценарий A. Человек добавляет новость вручную

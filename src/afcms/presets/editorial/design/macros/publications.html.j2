@@ -1,0 +1,7 @@
+{% macro cards(publications) -%}
+  {%- set items = [] -%}
+  {%- for entry in publications -%}
+    {%- set _ = items.append({"title": entry.title, "url": url_for(entry.id)}) -%}
+  {%- endfor -%}
+  {{- component("article-grid", articles=items) if items else "" -}}
+{%- endmacro %}

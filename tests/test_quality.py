@@ -85,7 +85,7 @@ def test_image_profiles_and_warning_levels(site):
         site,
         "content/index.md",
         "---\nid: home\ntitle: Главная\ndescription: Описание\nstatus: published\n"
-        "image: images/park.png\nimage_profile: cover\n---\nТекст",
+        "image: images/park.png\nimage_alt: Парк\nimage_profile: cover\n---\nТекст",
     )
     result = build(site, parse_as_of(AS_OF), write=False)
     assert [item.code for item in result.diagnostics] == ["W708"]

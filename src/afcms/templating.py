@@ -16,7 +16,8 @@ from markupsafe import Markup
 from .components import PageComponents
 from .config import SiteConfig
 from .content import Page, PageFormat
-from .diagnostics import ProjectError
+from .diagnostics import Diagnostic, ProjectError
+from .legacy import clean_markup
 from .files import files_under, project_path, read_text
 from .urls import URLResolver
 
@@ -59,6 +60,7 @@ def markdown_escape(value) -> str:
 
 class Renderer:
     def __init__(self, root: Path, config: SiteConfig):
+        self.diagnostics = []
         self.config = config
         self.urls = URLResolver(config)
         self.loader = SiteLoader(root, config)
@@ -111,13 +113,21 @@ class Renderer:
 
     def markdown_links(self, state):
         prefix = self.urls.prefix
-        if not prefix:
-            return
         for block in state.tokens:
             for token in block.children or []:
                 attribute = {"link_open": "href", "image": "src"}.get(token.type)
                 if (
-                    attribute
+                    token.type == "image"
+                    and (src := token.attrGet("src"))
+                    and src.startswith("asset:")
+                ):
+                    token.attrSet(
+                        "src", state.env["asset_url"](src.removeprefix("asset:"))
+                    )
+                    continue
+                if (
+                    prefix
+                    and attribute
                     and (url := token.attrGet(attribute))
                     and url.startswith("/")
                     and not url.startswith("//")
@@ -126,6 +136,33 @@ class Renderer:
                         (prefix + "/", prefix + "#", prefix + "?")
                     ):
                         token.attrSet(attribute, prefix + url)
+
+    def audit_markup(self, page, body, *, markdown, source=False):
+        if not self.config.quality.legacy_markup:
+            return
+        try:
+            cleaned = clean_markup(body, markdown=markdown)
+        except ValueError as error:
+            raise ProjectError("E713", str(error), page.source_path) from error
+        if body == cleaned:
+            return
+        before = body.splitlines()
+        after = cleaned.splitlines()
+        changed = next(
+            (n for n, pair in enumerate(zip(before, after)) if pair[0] != pair[1]),
+            min(len(before), len(after)),
+        )
+        fragment = before[min(changed, len(before) - 1)].strip()[:160]
+        self.diagnostics.append(
+            Diagnostic(
+                code="W713",
+                severity="warning",
+                file=str(page.source_path),
+                line=page.body_offset + changed + 1 if source else None,
+                message=f"Устаревшая разметка материала: {fragment}",
+                hint="Посмотрите diff команды python scripts/clean_legacy_markup.py перед записью.",
+            )
+        )
 
     def render(
         self, page: Page, context: dict, helpers: dict, components: PageComponents
@@ -150,13 +187,30 @@ class Renderer:
         try:
             if page.format == PageFormat.HTML_JINJA:
                 template = self.html_environment.get_template(name)
-                return template.render(context).lstrip("\n")
+                if not self.config.quality.legacy_markup:
+                    return template.render(context).lstrip("\n")
+                self.audit_markup(page, page.content, markdown=False, source=True)
+                render_context = template.new_context(context)
+                blocks = render_context.blocks.get("content")
+                if blocks:
+                    original = blocks[0]
+
+                    def audited(ctx):
+                        fragment = "".join(original(ctx))
+                        self.audit_markup(page, fragment, markdown=False)
+                        yield fragment
+
+                    blocks[0] = audited
+                return "".join(template.root_render_func(render_context)).lstrip("\n")
             body = page.content
             if page.format == PageFormat.MARKDOWN_JINJA:
                 components.markdown_mode = True
                 body = self.md_environment.get_template(name).render(context)
                 components.markdown_mode = False
-            html = self.markdown.render(body)
+            self.audit_markup(
+                page, body, markdown=True, source=page.format == PageFormat.MARKDOWN
+            )
+            html = self.markdown.render(body, {"asset_url": helpers["asset_url"]})
             for index, fragment in enumerate(components.placeholders):
                 placeholder = f"<p>AFCMSCOMPONENT{components.scope}X{index}END</p>"
                 if html.count(placeholder) != 1:

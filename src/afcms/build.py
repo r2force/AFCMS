@@ -19,6 +19,7 @@ from .config import load_config
 from .content import Page, discover_pages
 from .diagnostics import Diagnostic, ProjectError, apply_levels
 from .files import dump_json, project_path
+from .images import ImageMeasurement
 from .html import DocumentSlots, component_tags, inject_head
 from .online import TIMEOUT_SECONDS, NetworkResult
 from .output import MANIFEST, write_output
@@ -50,6 +51,7 @@ class BuildResult(BaseModel):
         description="Путь к манифесту, записанному этой операцией"
     )
     manifest_sha256: str | None = Field(description="SHA-256 записанного манифеста")
+    image_measurements: dict[str, ImageMeasurement] = Field(default_factory=dict)
     network_checks: list[NetworkResult]
 
 
@@ -138,6 +140,7 @@ def build(
             "url": urls.page(page.route),
         }
         diagnostics.extend(references.diagnostics)
+    diagnostics.extend(renderer.diagnostics)
     if use_runtime:
         output.add(runtime, runtime_data, root / "site.yml")
     before_assets = len(output)
@@ -180,6 +183,7 @@ def build(
         manifest_path=destination / MANIFEST if write else None,
         manifest_sha256=sha256(output[MANIFEST].data).hexdigest() if write else None,
         network_checks=network_checks,
+        image_measurements=quality.image_measurements,
     )
 
 

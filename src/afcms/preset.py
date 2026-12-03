@@ -14,7 +14,7 @@ from .diagnostics import ProjectError
 from .files import dump_json, http_url, project_path
 from .indexing import contracts
 
-PRESETS = ("minimal", "editorial")
+PRESETS = ("minimal", "editorial", "accessible")
 DIRECTORIES = {
     "content/snippets",
     "data/collections",
@@ -60,12 +60,16 @@ def generate_site(
     site = validate_model(Site, options, root / "site.yml")
     resources = files("afcms").joinpath("presets")
     content = dict(resource_files(resources.joinpath("common")))
+    if preset == "accessible":
+        content.update(resource_files(resources.joinpath("editorial")))
     content.update(resource_files(resources.joinpath(preset)))
     content = {destination(name): data for name, data in content.items()}
     data = {
         "cms": {"version": 1},
         "site": site.model_dump(exclude_defaults=True) | {"default_layout": "article"},
     }
+    if preset == "accessible":
+        data["quality"] = {"site_preferences": {}}
     content["site.yml"] = yaml.safe_dump(
         data, allow_unicode=True, sort_keys=False
     ).encode("utf-8")
@@ -115,7 +119,7 @@ def generate_site(
         )
         content[name] = dump_json(schema).encode("utf-8")
     plan = {name: project_path(root, name) for name in sorted(content)}
-    required = DIRECTORIES if preset == "editorial" else {".cms"}
+    required = DIRECTORIES if preset != "minimal" else {".cms"}
     expected_dirs = required | {
         parent.as_posix()
         for name in plan

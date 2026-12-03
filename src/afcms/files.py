@@ -7,6 +7,7 @@ import yaml
 from .diagnostics import ProjectError
 
 TEXT_SUFFIXES = {
+    ".cjs",
     ".css",
     ".csv",
     ".html",

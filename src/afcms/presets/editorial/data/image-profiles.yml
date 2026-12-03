@@ -1,0 +1,8 @@
+profiles:
+  article:
+    min_area: 50000
+    aspect_ratios: [1.77777778, 1.33333333, 1]
+  discover:
+    min_width: 1200
+    min_area: 300001
+    aspect_ratio: 1.77777778

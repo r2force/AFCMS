@@ -21,6 +21,6 @@ def site(tmp_path):
         tmp_path,
         "design/layouts/article.html.j2",
         '<!doctype html><html lang="{{ site.language }}"><head><title>{{ page.title }}</title>'
-        "</head><body><main>{{ content }}</main></body></html>\n",
+        "</head><body><main><h1>{{ page.title }}</h1>{{ content }}</main></body></html>\n",
     )
     return tmp_path

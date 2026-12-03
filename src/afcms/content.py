@@ -28,6 +28,8 @@ class PageFormat(StrEnum):
 
 
 class PageSEO(Contract):
+    images: list[LocalPath] = Field(default_factory=list)
+    author: NonEmpty | None = None
     title: NonEmpty | None = None
     description: str | None = None
     image: LocalPath | None = None

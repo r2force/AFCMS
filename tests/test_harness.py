@@ -20,7 +20,7 @@ def snapshot(root):
     }
 
 
-@pytest.mark.parametrize("preset", ["minimal", "editorial"])
+@pytest.mark.parametrize("preset", ["minimal", "editorial", "accessible"])
 def test_presets(tmp_path, capsys, monkeypatch, preset):
     root = tmp_path / "site"
     arguments = [

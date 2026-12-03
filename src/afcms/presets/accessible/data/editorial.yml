@@ -1,0 +1,5 @@
+email: editor@example.org
+hours:
+  days: [1, 2, 3, 4, 5]
+  open: "09:00"
+  close: "18:00"

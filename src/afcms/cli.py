@@ -287,6 +287,8 @@ def print_text(args, result):
         print(
             f"{verb} страниц: {result['pages_built']}, файлов ресурсов: {result['assets_processed']}."
         )
+        if command == "report":
+            print(f"Проверено файлов изображений: {len(result['image_measurements'])}.")
         if command == "build":
             print(f"Каталог сборки: {result['output_dir']}")
     elif command == "init-site":

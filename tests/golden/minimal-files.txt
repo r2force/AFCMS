@@ -27,6 +27,8 @@ schemas/component.json
 schemas/content/front-matter.json
 schemas/navigation.json
 schemas/site.json
+scripts/check_deployment.py
+scripts/clean_legacy_markup.py
 scripts/install_afcms.py
 scripts/pages_changed.py
 site.yml

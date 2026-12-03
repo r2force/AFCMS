@@ -90,6 +90,13 @@ def check(wheel_path, root):
         first["manifest_sha256"]
         == sha256(Path(first["manifest_path"]).read_bytes()).hexdigest()
     )
+    accessible = root / "accessible"
+    json_command(python, root, "init-site", "--preset", "accessible", "--root", str(accessible),
+                 "--base-url", "https://example.org/library")
+    response = json_command(python, accessible, "build", "--as-of", AS_OF)
+    probe = subprocess.check_output([python, "scripts/check_site_preferences.py"], cwd=accessible)
+    assert json.loads(probe) == {"ok": True, "pages_checked": response["pages_built"], "problems": []}
+    assert (accessible / "scripts/check_site_preferences.cjs").is_file()
     print(f"Проверена установка {wheel_path.name}, SHA-256 {digest}")
 
 

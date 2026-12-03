@@ -1,5 +1,7 @@
 from dataclasses import dataclass
 
+from .build import build
+from .scheduling import parse_as_of
 from .diagnostics import ProjectError
 from .files import dump_json, files_under, project_path, read_text
 from .indexing import Project
@@ -148,9 +150,43 @@ def context_pack(project: Project, task: str, target: str | None) -> dict:
     if name in {"content", "page-design", "content-modeling"}:
         result["schema_command"] = "afcms schema front_matter --format json"
         sections["examples"] = (
-            page_examples(project, listing["pages"]),
+            page_examples(
+                project, sorted(listing["pages"], key=lambda p: p["format"] != ".md")
+            ),
             5,
             "afcms list pages",
+        )
+    if name in {
+        "content",
+        "content-modeling",
+        "component",
+        "page-design",
+        "design-system",
+    }:
+        design = project.root / project.config.paths.design
+        reusable = [
+            project.relative(path)
+            for directory in ("partials", "macros")
+            for path in files_under(design / directory)
+            if path.name.endswith(".j2")
+        ]
+        sections["templates"] = (reusable, 10, project.config.paths.design)
+        data_dir = project.root / project.config.paths.data
+        sections["data_files"] = (
+            [project.relative(path) for path in files_under(data_dir)],
+            10,
+            project.config.paths.data,
+        )
+    if name in {"seo", "images", "publishing"}:
+        result["base_url"] = project.config.site.base_url
+        try:
+            notices = build(project.root, parse_as_of(None), write=False).diagnostics
+        except ProjectError as error:
+            notices = error.diagnostics
+        sections["diagnostics"] = (
+            [{"code": n.code, "file": n.file, "message": n.message} for n in notices],
+            5,
+            "afcms report --format json",
         )
     if name == "content-modeling":
         sections["collections"] = (

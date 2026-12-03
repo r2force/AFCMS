@@ -34,6 +34,9 @@ jobs:
           afcms build --as-of "$(date -u +%FT%TZ)" --format json > "$RUNNER_TEMP/afcms-build.json"
           echo "output_dir=$(jq -r .output_dir "$RUNNER_TEMP/afcms-build.json")" >> "$GITHUB_OUTPUT"
           echo "manifest_path=$(jq -r .manifest_path "$RUNNER_TEMP/afcms-build.json")" >> "$GITHUB_OUTPUT"
+      - name: Проверить настройки чтения в собранных страницах
+        if: hashFiles('scripts/check_site_preferences.py') != ''
+        run: python scripts/check_site_preferences.py
       - id: compare
         env:
           AFCMS_SCHEDULED: ${{ inputs.scheduled || false }}

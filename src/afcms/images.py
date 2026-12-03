@@ -2,6 +2,7 @@ import re
 from hashlib import sha256
 from io import BytesIO
 from pathlib import Path
+from typing import Annotated
 from xml.etree.ElementTree import ParseError, fromstring
 
 from PIL import Image
@@ -27,9 +28,23 @@ IMAGE_SUFFIXES = {
 }
 
 
+class ImageMeasurement(Contract):
+    width: int
+    height: int
+    area: int
+    aspect_ratio: float | None
+    format: str
+    bytes: int
+    sources: list[str]
+
+
 class ImageProfile(Contract):
     width: int | None = Field(None, gt=0)
     height: int | None = Field(None, gt=0)
+    min_area: int | None = Field(None, gt=0)
+    aspect_ratios: list[Annotated[float, Field(gt=0, allow_inf_nan=False)]] = Field(
+        default_factory=list
+    )
     min_width: int | None = Field(None, gt=0)
     min_height: int | None = Field(None, gt=0)
     aspect_ratio: float | None = Field(None, gt=0, allow_inf_nan=False)
@@ -85,6 +100,7 @@ def audit_images(
     output: dict[str, Artifact],
     profiles: Profiles,
     used: dict[str, list[tuple[Path, str | None]]],
+    measurements: dict[str, ImageMeasurement],
 ) -> list[Diagnostic]:
     diagnostics = []
     hashes = {}
@@ -112,6 +128,15 @@ def audit_images(
         normalized = {"jpeg": "jpg", "tiff": "tif"}
         expected = normalized.get(suffix[1:], suffix[1:])
         format = normalized.get(format, format)
+        measurements[name] = ImageMeasurement(
+            width=width,
+            height=height,
+            area=width * height,
+            aspect_ratio=width / height if height else None,
+            format=format,
+            bytes=len(artifact.data),
+            sources=sorted({str(source) for source, _ in used.get(name, [])}),
+        )
         if expected and expected != format:
             diagnostics.append(
                 Diagnostic(
@@ -156,6 +181,13 @@ def audit_images(
                 continue
             invalid = []
             for key, correct in {
+                "min_area": profile.min_area is None
+                or width * height >= profile.min_area,
+                "aspect_ratios": not profile.aspect_ratios
+                or any(
+                    height > 0 and abs(width / height / ratio - 1) <= 0.01
+                    for ratio in profile.aspect_ratios
+                ),
                 "width": profile.width is None or width == profile.width,
                 "height": profile.height is None or height == profile.height,
                 "min_width": profile.min_width is None or width >= profile.min_width,
@@ -180,6 +212,14 @@ def audit_images(
                         severity="warning",
                         file=file,
                         message=f"Профиль {profile_name}: нарушены {', '.join(invalid)}",
+                        details={
+                            "width": width,
+                            "height": height,
+                            "area": width * height,
+                            "bytes": len(artifact.data),
+                            "format": format,
+                            "page": str(page),
+                        },
                         hint=str(page),
                     )
                 )
